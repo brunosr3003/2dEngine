@@ -165,7 +165,7 @@ pub fn progresso(q: &QuestNet, tem: Tem) -> (u32, u32) {
 /// story's key resources). TER is never consumed — the server closes it by
 /// itself (`checar_posse`) — but the count shown is the same: what the bag
 /// holds now, capped.
-fn coleta(q: &QuestNet) -> bool {
+pub(crate) fn coleta(q: &QuestNet) -> bool {
     matches!(
         q.obj_kind,
         objective_kind::COLLECT | objective_kind::DELIVER | objective_kind::TER
@@ -757,7 +757,7 @@ impl Missoes {
             let dica = if self.npc.is_some() {
                 "No active quest."
             } else {
-                "No active quest. Open Menu › Quests to take several."
+                "No active quest. Open Menu › All quests to take several."
             };
             estilo::texto_ajustado(dica, p.x + u(16.0), y + u(22.0), texto_w, 15, estilo::SUAVE);
         }

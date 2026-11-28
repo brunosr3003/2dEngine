@@ -344,7 +344,7 @@ pub const VERBETES: &[(&str, &str)] = &[
     ("HUD size", "Tamanho do HUD"),
     ("Default size", "Tamanho padrão"),
     ("Battery saver", "Economia de energia"),
-    ("No active quest. Open Menu › Quests to take several.", "Nenhuma missão ativa. Abra Menu › Missões para pegar várias."),
+    ("No active quest. Open Menu › All quests to take several.", "Nenhuma missão ativa. Abra Menu › Todas as missões para pegar várias."),
     ("Turn on by itself after idling for", "Entrar sozinho sem tocar na tela por"),
     ("Pretty: late-afternoon light and scenery shadows.", "Bonitas: luz de fim de tarde e sombras do cenário."),
     ("Untranslated lines show in Portuguese.", "Frase sem tradução aparece em português."),
@@ -1502,8 +1502,8 @@ pub const VERBETES: &[(&str, &str)] = &[
     ("Reach level {} · you: {nivel}", "Alcance o nível {} · você: {nivel}"),
     ("Beat a dungeon · tap to open", "Vencer uma dungeon · toque para abrir"),
     (
-        "Nenhuma missão ativa. Abra Menu › Missões para pegar várias.",
-        "No active quest. Open Menu › Quests to take several.",
+        "Nenhuma missão ativa. Abra Menu › Todas as missões para pegar várias.",
+        "No active quest. Open Menu › All quests to take several.",
     ),
     // ────────────────────────────── cliente: bestiário ──────────────────────────────
     ("{} · yours {}", "{} · seu {}"),
@@ -2680,6 +2680,18 @@ pub const VERBETES: &[(&str, &str)] = &[
     ("{n} · Free territory", "{n} · Território livre"),
     ("Territory: {n}", "Território: {n}"),
     ("Nomad clan", "Clã nômade"),
+    // menu_missoes.rs — All quests (o diário e o All viraram um menu só)
+    ("ALL QUESTS", "TODAS AS MISSÕES"),
+    ("All quests", "Todas as missões"),
+    ("ISLAND", "ILHA"),
+    ("Sure?", "Certeza?"),
+    ("Active quests: {ativas}/{MAX_EM_ANDAMENTO}", "Missões ativas: {ativas}/{MAX_EM_ANDAMENTO}"),
+    ("Take a quest here, then tap Go: your character walks there by itself.", "Pegue uma missão aqui e toque em Ir: seu personagem vai até lá sozinho."),
+    ("Queue {n}/{FILA_MAX}", "Fila {n}/{FILA_MAX}"),
+    ("Quests you took. Go walks you there; + queues several.", "Missões que você pegou. Ir leva você até lá; o + enfileira várias."),
+    ("Ready to take right here: Take adds it to your quests.", "Prontas pra pegar aqui mesmo: Pegar coloca nas suas missões."),
+    ("Not yet: each card says what unlocks it.", "Ainda não: cada cartão diz o que libera."),
+    ("Lines you have finished.", "Linhas que você terminou."),
     // main.rs — tutorial da primeira missão (o rastreador à esquerda)
     ("Tap your quest on the left: your character goes there by itself.", "Toque na sua missão à esquerda: seu personagem vai até lá sozinho."),
     // loja_tp.rs — checkout do Asaas aberto (PC)

@@ -4767,15 +4767,17 @@ impl Jogo {
         }
     }
 
-    /// Icone 📜 ou titulo do rastreador: abre (ou fecha) o diario.
+    /// Icone 📜 do HUD: abre (ou fecha) o ALL QUESTS.
+    ///
+    /// Abria o diário, que mostrava só as em andamento. O dono juntou os
+    /// dois (28/11/2026): o All quests já tem as que estão em andamento, na
+    /// primeira aba, com Ir, Abandonar e a lupa.
     fn abrir_diario(&mut self) {
-        let era_diario = self.missoes.aberta && self.missoes.npc.is_none();
+        let era = self.menu_missoes.aberto;
         self.fecha_paineis();
-        if era_diario {
-            self.missoes.fecha();
-        } else {
-            self.missoes.fecha();
-            self.missoes.alterna_diario();
+        self.missoes.fecha();
+        if !era {
+            self.menu_missoes.abrir();
         }
     }
 
@@ -6307,6 +6309,11 @@ impl Jogo {
                 self.aceite_pendente = Some(get_time());
             }
             menu_missoes::Clique::Aviso(s) => self.chat.push(s),
+            // Do diário, que saiu do Menu quando o "All" virou "All quests".
+            menu_missoes::Clique::Abandonar(id) => {
+                self.envia(ClientMessage::AbandonQuest { quest_id: id });
+            }
+            menu_missoes::Clique::OndeObter(item) => self.onde_obter.abrir(item),
         }
     }
 
@@ -9235,7 +9242,7 @@ impl Jogo {
                 selos.push(menu::Item::Clan);
             }
             if self.selo_missoes() {
-                selos.push(menu::Item::Missoes);
+                selos.push(menu::Item::TodasMissoes);
             }
             if self.selo_diarias() {
                 selos.push(menu::Item::Diarias);

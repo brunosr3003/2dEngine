@@ -101,8 +101,9 @@ pub const GRUPOS: [(&str, &[Linha]); 8] = [
     (
         "PROGRESS",
         &[
-            (Item::Missoes, "Quests", None),
-            (Item::TodasMissoes, "All", None),
+            // "Quests" (o diário) saiu: o All quests já mostra as em
+            // andamento, com tudo o que o diário fazia (dono, 28/11/2026).
+            (Item::TodasMissoes, "All quests", None),
             (Item::Diarias, "Dailies", None),
             (Item::Conquistas, "Achievements", Some("Coming soon")),
             (Item::RecuperarXp, "Recover XP", None),
@@ -603,7 +604,6 @@ mod tests {
             Item::Bolsa,
             Item::Ficha,
             Item::Pets,
-            Item::Missoes,
             Item::TodasMissoes,
             Item::Diarias,
             Item::Craft,

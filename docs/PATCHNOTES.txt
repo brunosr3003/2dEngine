@@ -43,6 +43,7 @@ Nov 20, 2026 — New ships and naval PvP
 - Creating an account or recovering a password on a phone: tap outside the fields, or press Return on the last one, to close the keyboard and reach the button.
 - New characters get a first-quest tutorial: the screen dims and lights up your quest on the left; tap it and your character walks there by itself.
 - The "Rate Tempest" prompt now shows after half an hour of play.
+- The Menu now has one quest book, All quests (plus Dailies): what you are doing, what you can take, what is locked and what is done, by island, each card saying what to do and what it pays. Abandon and the magnifier that shows where to find an item moved here from the old quest journal.
 
 Nov 13, 2026 — Clans, PK modes and the Prime Merchant
 

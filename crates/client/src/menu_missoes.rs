@@ -58,6 +58,11 @@ pub enum Clique {
     Fila(Vec<u16>),
     /// Trava de nível: apresenta as rotas de XP disponíveis nesta ilha.
     OpcoesDeNivel(u32),
+    /// Abandonar a missão em andamento (confirmada com um segundo toque).
+    /// Veio do diário, que saiu do Menu quando ele virou "All quests".
+    Abandonar(u16),
+    /// A lupa: onde conseguir o item que a missão pede.
+    OndeObter(u16),
 }
 
 /// O que o calculo precisa saber do jogador.
@@ -757,8 +762,13 @@ fn icone(c: Vec2, e: &Estado, s: f32) {
     }
 }
 
-// O cartao cresceu pra caber a linha da RECOMPENSA.
-const CARTAO: f32 = 96.0;
+// O cartao cresceu pra caber a linha da RECOMPENSA, e de novo (28/11/2026)
+// pro "o que fazer" com barra de progresso e a fileira de baixo (Abandonar,
+// lupa) que veio do diário.
+const CARTAO: f32 = 122.0;
+/// Missões em andamento ao mesmo tempo: o teto do servidor
+/// (`LIMITE_DE_MISSOES` em `server::world`).
+pub const MAX_EM_ANDAMENTO: usize = 20;
 
 /// O RODAPÉ da fila, ou `None` quando não há nada marcado.
 ///
@@ -830,6 +840,29 @@ pub(crate) fn caixas_do_cartao(card: Rect, f: f32) -> (Rect, Rect, f32, f32) {
     let texto = (card.w - esquerda - 90.0 * f * k).max(24.0);
     (ir, fila, esquerda, texto)
 }
+/// A fileira de BAIXO do cartão, à direita: (Abandonar, lupa).
+///
+/// Mesma conta pra desenho e teste, como `caixas_do_cartao`. A recompensa,
+/// na mesma altura à esquerda, cede a largura que estas duas ocupam.
+pub(crate) fn fileira_de_baixo(card: Rect, f: f32) -> (Rect, Rect) {
+    let k = (card.w * 0.34 / (96.0 * f)).clamp(0.35, 1.0);
+    let h = 26.0 * f;
+    let y = card.y + CARTAO * f - h - 10.0 * f;
+    let abandonar = Rect::new(card.x + card.w - 12.0 * f - 92.0 * f * k, y, 92.0 * f * k, h);
+    let lupa = Rect::new(abandonar.x - 8.0 * f - 30.0 * f * k, y, 30.0 * f * k, h);
+    (abandonar, lupa)
+}
+
+/// O que cada aba quer dizer, numa frase, logo abaixo das abas.
+pub fn explica_aba(a: Aba) -> &'static str {
+    match a {
+        Aba::EmAndamento => "Quests you took. Go walks you there; + queues several.",
+        Aba::Disponiveis => "Ready to take right here: Take adds it to your quests.",
+        Aba::Bloqueadas => "Not yet: each card says what unlocks it.",
+        Aba::Concluidas => "Lines you have finished.",
+    }
+}
+
 const PASSO: f32 = 26.0;
 
 #[derive(Default)]
@@ -862,6 +895,8 @@ pub struct MenuMissoes {
     /// Marcas soltas de uma vez pelo "Clear". Uma so' variavel de evento nao
     /// daria conta de dez baixas no mesmo quadro.
     desfixar: Vec<u16>,
+    /// "Abandonar" pede um segundo toque: (missão, até quando vale).
+    abandonar: Option<(u16, f64)>,
 }
 
 /// Quantas missoes cabem numa fila. O numero e' do dono.
@@ -1023,18 +1058,32 @@ impl MenuMissoes {
         });
     }
 
+    /// ALL QUESTS (28/11/2026): o único livro de missões do Menu.
+    ///
+    /// Eram três itens — "Quests" (o diário), "All" (este) e "Dailies" — e
+    /// os dois primeiros mostravam a mesma coisa de jeitos diferentes. O
+    /// dono: juntar Quests com All, "deixar o All como All quests, porque lá
+    /// já tem as que você está fazendo", e refazer o menu, que estava "muito
+    /// feio, pouco explicativo". O que só o diário tinha veio pra cá:
+    /// Abandonar e a lupa de onde conseguir o item.
+    ///
+    /// De cima pra baixo: o título com uma frase de como o menu funciona e
+    /// quantas missões estão em andamento; as quatro abas de estado com uma
+    /// frase dizendo o que cada uma é; o tipo como etiquetas leves (era uma
+    /// segunda fileira de botões pesados, igual às abas); os cartões, com o
+    /// estado numa tira de cor, o que fazer com barra de progresso e a
+    /// recompensa; e o rodapé da fila.
     fn desenha_pagina(&mut self, c: &Contexto) -> Option<Clique> {
         let f = estilo::fator_texto();
         let p = Self::painel();
+        let agora = get_time();
+        let mouse = Vec2::from(mouse_position());
         let lateral = (150.0 * f).min(p.w * 0.24);
         let conteudo_x = p.x + lateral + 16.0;
         let conteudo_w = p.x + p.w - conteudo_x - 12.0;
-        estilo::ret_arredondado(
-            Rect::new(p.x + 6.0, p.y + 42.0 * f, lateral, p.h - 50.0 * f),
-            6.0,
-            Color::new(0.055, 0.10, 0.16, 0.92),
-        );
-        estilo::texto(p.x + 18.0, p.y + 32.0 * f, "QUESTS", 22, estilo::OURO);
+
+        // ── o cabeçalho ──
+        estilo::texto(p.x + 18.0, p.y + 32.0 * f, "ALL QUESTS", 22, estilo::OURO);
         if crate::ui::botao(
             Rect::new(p.x + p.w - 44.0 * f, p.y + 10.0, 32.0 * f, 28.0 * f),
             "x",
@@ -1043,8 +1092,36 @@ impl MenuMissoes {
             self.aberto = false;
             return None;
         }
+        let ativas = c
+            .log
+            .iter()
+            .filter(|q| q.status == shared::quests::quest_status::ACTIVE)
+            .count();
+        let contador = format!("Active quests: {ativas}/{MAX_EM_ANDAMENTO}");
+        let cor_contador = if ativas >= MAX_EM_ANDAMENTO {
+            estilo::VERMELHO
+        } else {
+            estilo::SUAVE
+        };
+        let w_contador = 190.0 * f;
+        estilo::texto_ajustado(
+            &contador,
+            p.x + p.w - 56.0 * f - w_contador,
+            p.y + 30.0 * f,
+            w_contador,
+            14,
+            cor_contador,
+        );
+        estilo::texto_ajustado(
+            "Take a quest here, then tap Go: your character walks there by itself.",
+            p.x + 18.0,
+            p.y + 54.0 * f,
+            p.w - 36.0,
+            13,
+            estilo::SUAVE,
+        );
 
-        // ── as linhas e as abas ──
+        // ── as linhas ──
         let todas: Vec<(Linha, Resumo)> = linhas(c.log)
             .into_iter()
             .map(|l| {
@@ -1052,17 +1129,15 @@ impl MenuMissoes {
                 (l, r)
             })
             .collect();
-        // A CONTAGEM DAS ABAS RESPEITA O TIPO.
-        //
-        // Senão "Disponíveis (7)" com o filtro em História abriria uma lista
-        // vazia — o número prometeria sete e a tela mostraria zero, que é o
-        // jeito mais rápido de o jogador achar que a tela quebrou.
+        // A CONTAGEM DAS ABAS RESPEITA O TIPO E A ILHA: "Disponíveis (7)"
+        // abrindo uma lista vazia é o jeito mais rápido de parecer quebrado.
         let tipo = self.tipo;
+        let mapa_escolhido = self.mapa;
         let conta = |a: Aba| {
             todas
                 .iter()
                 .filter(|(l, r)| {
-                    aba_de(r) == a && cabe_no_tipo(l, tipo) && cabe_no_mapa(l, r, self.mapa)
+                    aba_de(r) == a && cabe_no_tipo(l, tipo) && cabe_no_mapa(l, r, mapa_escolhido)
                 })
                 .count()
         };
@@ -1071,50 +1146,19 @@ impl MenuMissoes {
         } else {
             Aba::Disponiveis
         });
-        let ya = p.y + 48.0 * f;
-        let wa = (conteudo_w - 3.0 * 6.0) / 4.0;
-        for (k, a) in Aba::TODAS.iter().enumerate() {
-            let r = Rect::new(conteudo_x + k as f32 * (wa + 6.0), ya, wa, 34.0 * f);
-            if *a == aba {
-                estilo::ret_arredondado(r, 6.0, estilo::alfa(estilo::OURO, 0.22));
-            }
-            let rot = format!("{} ({})", a.nome(), conta(*a));
-            if crate::ui::botao(r, &rot, true) && *a != aba {
-                self.aba = Some(*a);
-                self.expandida = None;
-                self.rolagem.zera();
-            }
-        }
 
-        // ── a faixa de TIPO, o segundo eixo ──
-        let yt = ya + 38.0 * f;
-        let wt = (conteudo_w - 4.0 * 5.0) / 5.0;
-        for (k, tp) in Tipo::TODOS.iter().enumerate() {
-            let r = Rect::new(conteudo_x + k as f32 * (wt + 5.0), yt, wt, 30.0 * f);
-            if *tp == self.tipo {
-                estilo::ret_arredondado(r, 6.0, estilo::alfa(estilo::ACENTO, 0.28));
-            }
-            let n = todas
-                .iter()
-                .filter(|(l, r)| cabe_no_tipo(l, *tp) && cabe_no_mapa(l, r, self.mapa))
-                .count();
-            // Tipo sem nenhuma linha fica APAGADO em vez de sumir: a faixa
-            // mudar de tamanho conforme o progresso faria o botão trocar de
-            // lugar debaixo do dedo.
-            if crate::ui::botao(r, &format!("{} ({n})", tp.nome()), n > 0) && *tp != self.tipo {
-                self.tipo = *tp;
-                self.expandida = None;
-                self.rolagem.zera();
-            }
-        }
-
-        // Mapa: mantém os filtros de estado e tipo independentes.
-        estilo::texto(p.x + 18.0, ya + 4.0 * f, "MAPS", 14, estilo::SUAVE);
-        let passo_mapa = ((p.h - 90.0 * f) / MAPAS.len() as f32).clamp(27.0 * f, 43.0 * f);
+        // ── a coluna das ilhas ──
+        let ya = p.y + 66.0 * f;
+        let coluna = Rect::new(p.x + 6.0, ya, lateral, p.y + p.h - ya - 10.0);
+        estilo::ret_arredondado(coluna, 6.0, Color::new(0.055, 0.10, 0.16, 0.92));
+        estilo::texto(p.x + 16.0, ya + 18.0 * f, "ISLAND", 13, estilo::SUAVE);
+        let topo_mapas = ya + 26.0 * f;
+        let passo_mapa = ((coluna.y + coluna.h - topo_mapas - 6.0) / MAPAS.len() as f32)
+            .clamp(27.0 * f, 43.0 * f);
         for (k, mapa) in MAPAS.iter().enumerate() {
             let r = Rect::new(
                 p.x + 12.0,
-                ya + 22.0 * f + k as f32 * passo_mapa,
+                topo_mapas + k as f32 * passo_mapa,
                 lateral - 12.0,
                 passo_mapa - 4.0 * f,
             );
@@ -1141,20 +1185,95 @@ impl MenuMissoes {
             });
         }
 
+        // ── as abas de estado, e o que cada uma é ──
+        let wa = (conteudo_w - 3.0 * 6.0) / 4.0;
+        for (k, a) in Aba::TODAS.iter().enumerate() {
+            let r = Rect::new(conteudo_x + k as f32 * (wa + 6.0), ya, wa, 36.0 * f);
+            if *a == aba {
+                estilo::ret_arredondado(r, 6.0, estilo::alfa(estilo::OURO, 0.22));
+            }
+            let rot = format!("{} ({})", a.nome(), conta(*a));
+            if crate::ui::botao(r, &rot, true) && *a != aba {
+                self.aba = Some(*a);
+                self.expandida = None;
+                self.rolagem.zera();
+            }
+            if *a == aba {
+                // A aba escolhida ganha um traço dourado embaixo: o fundo
+                // claro sozinho some no pergaminho.
+                draw_rectangle(r.x + 8.0, r.y + r.h + 2.0, r.w - 16.0, 2.5 * f, estilo::OURO);
+            }
+        }
+        estilo::texto_ajustado(
+            explica_aba(aba),
+            conteudo_x + 2.0,
+            ya + 36.0 * f + 22.0 * f,
+            conteudo_w - 4.0,
+            13,
+            estilo::SUAVE,
+        );
+
+        // ── o tipo: etiquetas, não uma segunda fileira de botões ──
+        let yt = ya + 36.0 * f + 32.0 * f;
+        let wt = (conteudo_w - 4.0 * 6.0) / 5.0;
+        for (k, tp) in Tipo::TODOS.iter().enumerate() {
+            let r = Rect::new(conteudo_x + k as f32 * (wt + 6.0), yt, wt, 26.0 * f);
+            let n = todas
+                .iter()
+                .filter(|(l, r)| cabe_no_tipo(l, *tp) && cabe_no_mapa(l, r, self.mapa))
+                .count();
+            let escolhido = *tp == self.tipo;
+            // Tipo sem nenhuma linha fica APAGADO em vez de sumir: a faixa
+            // mudar de tamanho faria a etiqueta trocar de lugar sob o dedo.
+            let vivo = n > 0;
+            let (fundo, borda, cor) = if escolhido {
+                (estilo::alfa(estilo::OURO, 0.30), estilo::OURO, estilo::TEXTO)
+            } else if vivo {
+                (
+                    Color::new(1.0, 1.0, 1.0, if r.toca(mouse) { 0.10 } else { 0.04 }),
+                    estilo::alfa(estilo::SUAVE, 0.55),
+                    estilo::SUAVE,
+                )
+            } else {
+                (
+                    Color::new(0.0, 0.0, 0.0, 0.0),
+                    estilo::alfa(estilo::SUAVE, 0.25),
+                    estilo::alfa(estilo::SUAVE, 0.45),
+                )
+            };
+            estilo::ret_arredondado(r, r.h * 0.5, fundo);
+            estilo::borda_arredondada(r, r.h * 0.5, 1.2, borda);
+            // O número cai antes do nome quando a etiqueta é estreita: um
+            // texto maior que ela vazava por cima da vizinha.
+            let com_numero = format!("{} ({n})", tp.nome());
+            let rotulo = if estilo::medir(&shared::idioma::tr(&com_numero), 13) <= r.w - 14.0 {
+                com_numero
+            } else {
+                tp.nome().to_string()
+            };
+            let tamanho = if estilo::medir(&shared::idioma::tr(&rotulo), 13) <= r.w - 10.0 {
+                13
+            } else {
+                11
+            };
+            estilo::texto_centro(r.center().x, r.y + r.h * 0.70, &rotulo, tamanho, cor);
+            if vivo && !escolhido && crate::foco::clique() && r.toca(mouse) {
+                self.tipo = *tp;
+                self.expandida = None;
+                self.rolagem.zera();
+            }
+        }
+
         // ── a lista da aba ──
         //
-        // A ALTURA DELA CEDE pro rodapé da fila.
-        //
-        // Antes a lista ia até o fim do painel e o rodapé era desenhado por
-        // cima dela: ele cobria o último cartão, e o toque acertava a missão
-        // em vez do botão. O dono: "fazer as 1 e limpar está em cima da
-        // última missão, aí não consigo clicar".
-        //
-        // Reservar o espaço ANTES de medir a lista é o que faz os dois
-        // ocuparem lugares diferentes — desenhar um por cima do outro é
-        // combinar no desenho o que não foi combinado na conta.
-        let rodape = rodape_da_fila(p, f, !self.marcadas.is_empty());
-        let topo_lista = yt + 38.0 * f;
+        // A ALTURA DELA CEDE pro rodapé da fila: reservar o espaço ANTES de
+        // medir a lista é o que faz os dois ocuparem lugares diferentes (o
+        // rodapé por cima do último cartão comia o toque dele).
+        // O rodapé fica SÓ na coluna da lista: no painel inteiro ele passava
+        // por cima da coluna das ilhas.
+        let rodape = rodape_da_fila(p, f, !self.marcadas.is_empty())
+            .map(|r| Rect::new(conteudo_x, r.y, conteudo_w, r.h));
+        let topo_lista = yt + 26.0 * f + 10.0 * f;
         let fim_lista = rodape.map_or(p.y + p.h - 10.0, |r| r.y - 8.0 * f);
         let area = Rect::new(
             conteudo_x,
@@ -1170,13 +1289,8 @@ impl MenuMissoes {
             .collect();
         // This island's first: the others are a voyage away.
         da_aba.sort_by_key(|(_, r)| r.atual.is_some_and(|d| em_outra_ilha(d, c.zona).is_some()));
-        // O QUE O "MARCAR TODAS" ALCANÇA: o que está na tela e dá pra marcar.
-        //
-        // Mesma condição da caixinha de cada cartão (`clicavel` + ter passo
-        // atual). Sai daqui, e não de dentro do laço de desenho, porque o
-        // rodapé é desenhado DEPOIS da lista — e porque uma segunda regra de
-        // "pode marcar" escrita noutro lugar sairia do lugar da primeira na
-        // primeira mudança.
+        // O QUE O "MARCAR TODAS" ALCANÇA: o que está na tela e dá pra marcar,
+        // com a mesma regra da caixinha de cada cartão.
         let marcaveis: Vec<u16> = da_aba
             .iter()
             .filter(|(_, r)| {
@@ -1204,20 +1318,21 @@ impl MenuMissoes {
                     0.0
                 }
         };
-        let total: f32 = da_aba.iter().map(|(l, _)| altura(l) + 6.0).sum();
+        let total: f32 = da_aba.iter().map(|(l, _)| altura(l) + 8.0).sum();
         let clique = self.rolagem.quadro(area, total, CARTAO * f);
         let arrastando = self.rolagem.arrastando();
         let tocou = |r: Rect| clique.is_some_and(|q| r.toca(q) && area.toca(q));
-        let mouse = Vec2::from(mouse_position());
         let mut saida = None;
         let mut alternar: Option<String> = None;
-        // A marca da fila sai do laço junto com a expansão: dentro dele o
-        // `self` está emprestado pela closure que mede a altura das linhas.
         let mut marca_pedida: Option<u16> = None;
+        let mut abandonar_pedido: Option<u16> = None;
+        if self.abandonar.is_some_and(|(_, ate)| agora > ate) {
+            self.abandonar = None;
+        }
+        let abandonar_armado = self.abandonar.map(|(id, _)| id);
         if da_aba.is_empty() {
-            // Com filtro de tipo ligado, o vazio tem DUAS causas possíveis, e
-            // dizer só "nada em andamento" mandaria o jogador procurar o que
-            // ele mesmo escondeu um botão acima.
+            // Com filtro ligado, o vazio tem duas causas, e dizer só "nada em
+            // andamento" mandaria procurar o que o próprio jogador escondeu.
             let vazio: String = if self.tipo != Tipo::Todos {
                 format!("No {} in this tab.", self.tipo.nome().to_lowercase())
             } else {
@@ -1236,7 +1351,7 @@ impl MenuMissoes {
         for (l, r) in da_aba {
             let h = altura(l);
             let card = Rect::new(area.x, y, area.w - 12.0, h);
-            y += h + 6.0;
+            y += h + 8.0;
             if card.y + card.h < area.y || card.y > area.y + area.h {
                 continue;
             }
@@ -1247,12 +1362,18 @@ impl MenuMissoes {
                 8.0,
                 Color::new(0.13, 0.21, 0.30, if sobre { 0.96 } else { 0.82 }),
             );
-            icone(vec2(card.x + 24.0 * f, card.y + 28.0 * f), &r.estado, f);
-            // As MESMAS medidas que o teste confere. Duas contas pro mesmo
-            // lugar é como o desenho e a conta se separam sem ninguém ver.
+            // O ESTADO NUMA TIRA DE COR à esquerda: dá pra ler a lista de
+            // relance, sem ler cartão por cartão.
+            let cor_da_tira = match r.estado {
+                Estado::EmAndamento { .. } => estilo::OURO,
+                _ => cor_do_estado(&r.estado),
+            };
+            draw_rectangle(card.x, card.y + 8.0 * f, 4.0 * f, CARTAO * f - 16.0 * f, cor_da_tira);
+            icone(vec2(card.x + 26.0 * f, card.y + 30.0 * f), &r.estado, f);
             let (ir, cx, esquerda, largura) = caixas_do_cartao(card, f);
+            let (b_abandonar, b_lupa) = fileira_de_baixo(card, f);
             let tx = card.x + esquerda;
-            estilo::texto_ajustado(&l.nome, tx, card.y + 22.0 * f, largura, 17, estilo::TEXTO);
+            estilo::texto_ajustado(&l.nome, tx, card.y + 24.0 * f, largura, 17, estilo::TEXTO);
             let passo = match r.atual {
                 Some(d) if l.historia => format!(
                     "{} · {}",
@@ -1263,14 +1384,40 @@ impl MenuMissoes {
                 Some(d) => format!("Step {} of {} · {}", r.feitos + 1, r.total, d.title),
                 None => format!("{} of {} steps", r.total, r.total),
             };
-            estilo::texto_ajustado(&passo, tx, card.y + 43.0 * f, largura, 13, estilo::SUAVE);
+            estilo::texto_ajustado(&passo, tx, card.y + 45.0 * f, largura, 13, estilo::SUAVE);
+
+            // A FILEIRA DE BAIXO (só de quem está em andamento): Abandonar
+            // e a lupa, que vieram do diário.
+            let andamento = matches!(r.estado, Estado::EmAndamento { .. } | Estado::Pronta);
+            let pode_abandonar =
+                andamento && r.atual.is_some_and(|d| !historia::e_da_historia(d.id));
+            let item_da_lupa = r
+                .atual
+                .filter(|d| {
+                    matches!(r.estado, Estado::EmAndamento { .. })
+                        && d.obj_target != 0
+                        && matches!(
+                            d.obj_kind,
+                            shared::quests::objective_kind::COLLECT
+                                | shared::quests::objective_kind::DELIVER
+                                | shared::quests::objective_kind::TER
+                        )
+                })
+                .map(|d| d.obj_target);
+            let mut fim_da_recompensa = card.x + card.w - 12.0 * f;
+            if pode_abandonar {
+                fim_da_recompensa = b_abandonar.x - 8.0 * f;
+            }
+            if item_da_lupa.is_some() {
+                fim_da_recompensa = b_lupa.x - 8.0 * f;
+            }
+
             if let Some(d) = r.atual {
+                // O QUE FAZER, na cor do estado, com a ilha antes quando é
+                // noutra (o cartão corta o fim da linha).
                 let mut linha = frase(d, &r.estado);
                 if !matches!(r.estado, Estado::Concluida | Estado::Bloqueada(_)) {
                     if let Some(ilha) = em_outra_ilha(d, c.zona) {
-                        // Each half translated on its own: the dictionary
-                        // matches whole phrases, and the joined one has none.
-                        // The island FIRST: the card cuts the end of the line.
                         linha = format!(
                             "{} · {}",
                             shared::idioma::tr(&format!("On {ilha}")),
@@ -1281,38 +1428,44 @@ impl MenuMissoes {
                 estilo::texto_ajustado(
                     &linha,
                     tx,
-                    card.y + 63.0 * f,
+                    card.y + 67.0 * f,
                     largura,
-                    13,
+                    14,
                     cor_do_estado(&r.estado),
                 );
-                // O QUE ELA PAGA. Em verde e por último: é o motivo de fazer,
-                // e vem depois do que ela pede, que é o custo.
+                // A BARRA, que é o único jeito de ver que ela anda.
+                if let Estado::EmAndamento { feito, total } = r.estado {
+                    let b = Rect::new(tx, card.y + 75.0 * f, largura, 4.0 * f);
+                    draw_rectangle(b.x, b.y, b.w, b.h, Color::new(0.0, 0.0, 0.0, 0.12));
+                    draw_rectangle(
+                        b.x,
+                        b.y,
+                        b.w * (feito as f32 / total.max(1) as f32).min(1.0),
+                        b.h,
+                        estilo::OURO,
+                    );
+                }
+                // O QUE ELA PAGA, por último: é o motivo de fazer.
                 let premio = recompensa_de(d, c.nomes);
                 if !premio.is_empty() {
                     estilo::texto_ajustado(
                         &format!("Gives: {premio}"),
                         tx,
-                        card.y + 83.0 * f,
-                        largura,
+                        card.y + 101.0 * f,
+                        (fim_da_recompensa - tx).max(24.0),
                         13,
                         estilo::AUTO,
                     );
                 }
             }
-            // "Ir" no passo atual, quando da' pra fazer algo com ele.
 
             let clicavel = matches!(
                 r.estado,
                 Estado::Disponivel | Estado::EmAndamento { .. } | Estado::Pronta
             ) || matches!(&r.estado, Estado::Bloqueada(m) if nivel_bloqueado(m).is_some());
             let auto = r.atual.is_some_and(|d| pode_ir(d, &r.estado));
-            // A CAIXA DA FILA, logo abaixo do "Ir".
-            //
-            // Marcar é dizer "esta, e nesta ordem" — por isso ela mostra o
-            // NÚMERO da posição e não um tique: numa fila de dez, saber que
-            // algo está marcado sem saber onde não ajuda a montar nada.
-
+            // A CAIXA DA FILA, logo abaixo do "Ir": o NÚMERO da posição, e
+            // não um tique — numa fila de dez, saber onde importa.
             let mut marcou = None;
             if let (true, Some(d)) = (clicavel && r.atual.is_some_and(automatizavel), r.atual) {
                 let pos = self.posicao_na_fila(d.id);
@@ -1341,8 +1494,7 @@ impl MenuMissoes {
                 marca_pedida = Some(id);
             }
             if let (true, Some(d), None) = (clicavel, r.atual, marcou) {
-                // "Take" quando ela ainda não foi aceita: o botão diz o que
-                // vai acontecer, e o que acontece agora é aceitar na hora.
+                // O botão diz o que vai acontecer.
                 let rotulo = if d.id == 905 {
                     "Do"
                 } else if matches!(r.estado, Estado::Disponivel) {
@@ -1372,7 +1524,30 @@ impl MenuMissoes {
                     }
                 }
             }
-            if tocou(topo) && !(clicavel && (tocou(ir) || tocou(cx))) {
+            let mut em_botao_de_baixo = false;
+            if let (true, Some(d)) = (pode_abandonar, r.atual) {
+                // ABANDONAR PEDE UM SEGUNDO TOQUE: ele joga fora o progresso,
+                // e um dedo que escorrega na lista não pode fazer isso.
+                let armado = abandonar_armado == Some(d.id);
+                let _ = crate::ui::botao(b_abandonar, if armado { "Sure?" } else { "Abandon" }, true);
+                if tocou(b_abandonar) {
+                    em_botao_de_baixo = true;
+                    if armado {
+                        saida = Some(Clique::Abandonar(d.id));
+                        self.abandonar = None;
+                    } else {
+                        abandonar_pedido = Some(d.id);
+                    }
+                }
+            }
+            if let Some(item) = item_da_lupa {
+                let _ = crate::onde_obter::botao(b_lupa);
+                if tocou(b_lupa) {
+                    em_botao_de_baixo = true;
+                    saida = Some(Clique::OndeObter(item));
+                }
+            }
+            if tocou(topo) && !em_botao_de_baixo && !(clicavel && (tocou(ir) || tocou(cx))) {
                 alternar = Some(l.nome.clone());
             }
             // Aberta: os passos, com o que ja' foi, o atual e o que falta.
@@ -1424,6 +1599,9 @@ impl MenuMissoes {
         }
         crate::rolagem::recortar(None);
         self.rolagem.desenha(area, total);
+        if let Some(id) = abandonar_pedido {
+            self.abandonar = Some((id, agora + 3.0));
+        }
         if let Some(id) = marca_pedida {
             if !self.alterna_marca(id) {
                 saida = Some(Clique::Aviso(format!(
@@ -1438,30 +1616,21 @@ impl MenuMissoes {
                 Some(nome)
             };
         }
-        // O RODAPÉ DA FILA, só quando há algo marcado.
-        //
-        // Ele só aparece com marca porque um botão morto no rodapé de toda
-        // abertura seria mais uma coisa a ignorar — e porque a fila é um modo
-        // em que se entra de propósito, não o jeito normal de usar o menu.
+        // O RODAPÉ DA FILA. O texto mede o espaço até o primeiro botão: era
+        // escrito por baixo do "Select all".
         if let Some(rod) = rodape {
             let n = self.marcadas.len();
             let [todas_b, b, limpar] = botoes_do_rodape(rod, f);
-            estilo::texto(
+            estilo::texto_ajustado(
+                &format!("Queue {n}/{FILA_MAX}"),
                 rod.x,
                 rod.y + 26.0 * f,
-                &format!("Queue: {n} of {FILA_MAX} · locked ones are skipped"),
+                (todas_b.x - rod.x - 10.0 * f).max(24.0),
                 14,
                 estilo::SUAVE,
             );
-            // MARCAR TODAS: o que está na tela AGORA, na ordem em que está.
-            //
-            // O que está na tela, e não "todas as do jogo": os dois filtros
-            // acima são a escolha do jogador, e um botão que os ignorasse
-            // encheria a fila com o que ele acabou de filtrar fora.
-            //
-            // Para no teto da fila em vez de recusar tudo: encher dez de doze
-            // é o que a pessoa quis, e recusar por causa das duas que sobram
-            // seria obedecer ao número em vez de à intenção.
+            // MARCAR TODAS: o que está na tela agora, na ordem em que está,
+            // até o teto da fila.
             if crate::ui::botao(todas_b, "Select all", !marcaveis.is_empty()) {
                 let cabem = FILA_MAX.saturating_sub(self.marcadas.len());
                 let novas: Vec<u16> = marcaveis
@@ -1479,10 +1648,7 @@ impl MenuMissoes {
                 saida = Some(Clique::Fila(std::mem::take(&mut self.marcadas)));
             }
             if crate::ui::botao(limpar, "Clear", n > 0) {
-                // Desfixa uma por uma, pra quem escuta receber cada baixa: o
-                // `Limpar` tem que soltar as do rastreador junto, senão a
-                // lista da esquerda fica com missões que ninguém mais vai
-                // fazer.
+                // Desfixa uma por uma: o rastreador solta junto.
                 for id in std::mem::take(&mut self.marcadas) {
                     self.marca_mudou = Some((id, false));
                     self.desfixar.push(id);
@@ -1534,11 +1700,34 @@ pub async fn previa_menu() {
         tem: &nada,
         nomes: &nomes,
     };
+    // Em andamento: uma de matar pela metade e uma de coletar (com a lupa).
+    let coleta = QUESTS
+        .iter()
+        .find(|d| {
+            d.obj_kind == shared::quests::objective_kind::COLLECT
+                && d.obj_target != 0
+                && !historia::e_da_historia(d.id)
+        })
+        .unwrap();
+    let log_andamento = vec![
+        QuestNet::from_def(
+            shared::quests::quest_by_id(502).unwrap(),
+            shared::quests::quest_status::ACTIVE,
+            2,
+        ),
+        QuestNet::from_def(coleta, shared::quests::quest_status::ACTIVE, 1),
+    ];
+    let c_andamento = Contexto {
+        log: &log_andamento,
+        ..c
+    };
     for (nome, aba, mapa) in [
         ("disponiveis", Aba::Disponiveis, None),
         ("travadas", Aba::Bloqueadas, None),
         ("ermo", Aba::Disponiveis, Some("ilha_deserto")),
+        ("andamento", Aba::EmAndamento, None),
     ] {
+        let c = if nome == "andamento" { &c_andamento } else { &c };
         let mut m = MenuMissoes::default();
         m.abrir();
         m.aba = Some(aba);
@@ -1552,7 +1741,7 @@ pub async fn previa_menu() {
         for _ in 0..3 {
             crate::render3d::camera_padrao();
             clear_background(Color::new(0.08, 0.12, 0.16, 1.));
-            m.desenha(&c);
+            m.desenha(c);
             unsafe { get_internal_gl().flush() };
             rt.texture
                 .get_texture_data()
