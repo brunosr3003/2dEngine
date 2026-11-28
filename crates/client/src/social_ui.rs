@@ -61,9 +61,8 @@ pub struct Social {
     /// The code there was before asking (a new one must differ).
     codigo_antes: String,
     /// Clan tab: the member list or the management page.
-    cla_gerir: bool,
-    /// CLAN QUESTS: the clan tab shows the quest line (`missoes_cla`).
-    cla_missoes: bool,
+    /// Which page of the clan tab is open.
+    cla_aba: ClaAba,
     /// The member whose actions are showing.
     cla_sel: Option<String>,
     foco: Option<u8>,
@@ -91,6 +90,55 @@ pub struct Social {
 }
 fn msg(pedido: Pedido) -> ClientMessage {
     ClientMessage::Social { pedido }
+}
+
+/// The pages of the clan tab (owner, 28/11/2026: "the clan menu is a bit
+/// strange... I don't really get what is in the clan's inventory... it
+/// lacks some new tabs, who can complete clan quests"). Each page opens
+/// with one line saying who can do what there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ClaAba {
+    #[default]
+    Membros,
+    Missoes,
+    Banco,
+    Loja,
+    Bandeira,
+    Gerir,
+}
+
+impl ClaAba {
+    pub const TODAS: [ClaAba; 6] = [
+        ClaAba::Membros,
+        ClaAba::Missoes,
+        ClaAba::Banco,
+        ClaAba::Loja,
+        ClaAba::Bandeira,
+        ClaAba::Gerir,
+    ];
+
+    pub fn nome(self) -> &'static str {
+        match self {
+            ClaAba::Membros => "Members",
+            ClaAba::Missoes => "Quests",
+            ClaAba::Banco => "Bank",
+            ClaAba::Loja => "Shop",
+            ClaAba::Bandeira => "Flag",
+            ClaAba::Gerir => "Manage",
+        }
+    }
+
+    /// Who can do what on this page — the question every page raised.
+    pub fn quem_pode(self) -> &'static str {
+        match self {
+            ClaAba::Membros => "Ranks: Leader (everything), Officers (invite, kick plain members, notice, quests, islet) and Members. Tap a member to see what you can do.",
+            ClaAba::Missoes => "Goals for the whole clan. The leader or an officer claims a finished one; its gold goes into the clan bank.",
+            ClaAba::Banco => "Everyone sees the bank. Only the leader takes items out (they arrive by mail). Gold never leaves: it pays the islet.",
+            ClaAba::Loja => "Each member spends their OWN clan points here, while the clan holds an islet.",
+            ClaAba::Bandeira => "The flag flies on the clan's ships, its islet and the map. Only the leader changes it.",
+            ClaAba::Gerir => "Officers edit the notice and invite. The tag and disbanding are the leader's.",
+        }
+    }
 }
 
 impl Social {
@@ -1321,7 +1369,8 @@ impl Social {
             &c.nome,
         );
         let tx = cab.x + 62.0 * k;
-        let seg_w = 330.0 * k;
+        // The pages are a row of their own under the header now.
+        let seg_w = 0.0;
         e::texto_ajustado(
             &c.nome,
             tx,
@@ -1353,46 +1402,173 @@ impl Social {
             14,
             e::SUAVE,
         );
-        // Members | Quests | Manage.
+        // ── the pages: Members | Quests | Bank | Shop | Manage ──
         let m = Vec2::from(mouse_position());
         let resgata = meu == social::cargo::LIDER || meu == social::cargo::OFICIAL;
-        for (i, (rotulo, gerir, missoes)) in [
-            ("Members", false, false),
-            ("Quests", false, true),
-            ("Manage", true, false),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let r = Rect::new(
-                cab.x + cab.w - seg_w - 10.0 * k + i as f32 * seg_w / 3.0,
-                cab.y + 11.0 * k,
-                seg_w / 3.0 - 4.0,
-                40.0 * k,
-            );
-            let ativa = self.cla_gerir == gerir && self.cla_missoes == missoes;
-            e::aba(r, rotulo, ativa, r.toca(m));
-            if gerir && meu == social::cargo::LIDER && c.tag.is_empty() {
+        let ya = cab.y + cab.h + 8.0 * k;
+        let n = ClaAba::TODAS.len() as f32;
+        let wa = (a.w - (n - 1.0) * 6.0) / n;
+        for (i, aba) in ClaAba::TODAS.into_iter().enumerate() {
+            let r = Rect::new(a.x + i as f32 * (wa + 6.0), ya, wa, 38.0 * k);
+            e::aba(r, aba.nome(), self.cla_aba == aba, r.toca(m));
+            let selo = match aba {
+                ClaAba::Gerir => meu == social::cargo::LIDER && c.tag.is_empty(),
+                // A quest ready to claim lights the tab for whoever claims.
+                ClaAba::Missoes => resgata && c.missoes.iter().any(|q| q.pronta() && !q.resgatada),
+                _ => false,
+            };
+            if selo {
                 e::badge(r);
             }
-            // A quest ready to claim lights the tab for whoever can claim it.
-            if missoes && resgata && c.missoes.iter().any(|q| q.pronta() && !q.resgatada) {
-                e::badge(r);
-            }
-            if r.toca(m) && crate::foco::clique() {
-                self.cla_gerir = gerir;
-                self.cla_missoes = missoes;
+            if r.toca(m) && crate::foco::clique() && self.cla_aba != aba {
+                self.cla_aba = aba;
                 self.pagina = 0;
                 self.foco = None;
             }
         }
-        let corpo = Rect::new(a.x, cab.y + cab.h + 10.0 * k, a.w, a.h - cab.h - 10.0 * k);
-        if self.cla_gerir {
-            self.cla_gerir_ui(corpo, &c, meu, k, d, s);
-        } else if self.cla_missoes {
-            self.cla_missoes_ui(corpo, &c, resgata, k, s);
-        } else {
-            self.cla_membros_ui(corpo, &c, eu, meu, &membros, agora, k, s);
+        // WHO CAN DO WHAT, on every page.
+        let yq = ya + 38.0 * k + 8.0 * k;
+        e::texto_ajustado(self.cla_aba.quem_pode(), a.x + 4.0, yq + 13.0 * k, a.w - 8.0, 13, e::SUAVE);
+        let topo = yq + 22.0 * k;
+        let corpo = Rect::new(a.x, topo, a.w, a.y + a.h - topo);
+        match self.cla_aba {
+            ClaAba::Membros => self.cla_membros_ui(corpo, &c, eu, meu, &membros, agora, k, s),
+            ClaAba::Missoes => self.cla_missoes_ui(corpo, &c, resgata, k, s),
+            ClaAba::Banco => self.cla_banco_ui(corpo, &c, meu == social::cargo::LIDER, k, s),
+            ClaAba::Loja => {
+                let _ = self.loja_do_cla(&c, corpo.x, corpo.y + 16.0 * k, corpo.w, k, s);
+            }
+            ClaAba::Bandeira => {
+                let fh = 40.0 * k.min(1.2);
+                let pode = social::pode_no_cla(meu, social::AcaoCla::Tag, 0);
+                let _ = self.editor_de_bandeira(&c, pode, corpo.x, corpo.y + 16.0 * k, corpo.w.min(760.0 * k), fh, k, s);
+            }
+            ClaAba::Gerir => self.cla_gerir_ui(corpo, &c, meu, k, d, s),
+        }
+    }
+
+    /// THE CLAN BANK, a page of its own: what is in it (named, with the
+    /// amounts), the gold on top, what comes in, what goes out, and the
+    /// islet's weekly upkeep it pays.
+    fn cla_banco_ui(&mut self, a: Rect, c: &social::Cla, lider: bool, k: f32, s: &mut Vec<ClientMessage>) {
+        let ouro = c
+            .banco
+            .iter()
+            .find(|(i, _)| *i == shared::item_id::GOLD)
+            .map_or(0, |(_, q)| *q);
+        // The gold card.
+        let card = Rect::new(a.x, a.y, a.w, 74.0 * k);
+        e::cartao(card, false, false);
+        crate::icones::icone(
+            shared::item_id::GOLD,
+            Rect::new(card.x + 12.0, card.y + 15.0 * k, 44.0 * k, 44.0 * k),
+            None,
+            None,
+        );
+        let tx = card.x + 70.0 * k;
+        e::texto_ajustado(
+            &format!("{} gold", crate::bolsa::milhar(ouro)),
+            tx,
+            card.y + 30.0 * k,
+            card.w * 0.45,
+            20,
+            e::OURO,
+        );
+        let (manut, cor) = match c.territorio.and_then(crate::mar_ui::dono_da_ilhota) {
+            Some(d) if d.atrasos > 0 => (
+                format!(
+                    "Upkeep {} gold/week · UNPAID: the islet's defences are at half",
+                    crate::bolsa::milhar(shared::territorio::manutencao_semanal(&d.niveis))
+                ),
+                e::VERMELHO,
+            ),
+            Some(d) => (
+                format!(
+                    "Upkeep {} gold/week, taken from here every Monday",
+                    crate::bolsa::milhar(shared::territorio::manutencao_semanal(&d.niveis))
+                ),
+                e::SUAVE,
+            ),
+            None if c.territorio.is_some() => ("Upkeep is paid from here every Monday".to_string(), e::SUAVE),
+            None => ("No islet, no upkeep".to_string(), e::SUAVE),
+        };
+        e::texto_ajustado(&manut, tx, card.y + 54.0 * k, card.w - 84.0 * k, 13, cor);
+        // In and out.
+        let mut y = card.y + card.h + 22.0 * k;
+        for linha in [
+            "In: gold deposited at the islet's Governor, a tenth of everything gathered on the islet, and clan quest rewards.",
+            "Out: the weekly upkeep (gold). Items: the leader takes them out and they arrive by mail.",
+        ] {
+            e::texto_ajustado(linha, a.x + 4.0, y, a.w - 8.0, 13, e::TEXTO);
+            y += 20.0 * k;
+        }
+        // The items, by name.
+        let itens: Vec<(u16, u64)> = c
+            .banco
+            .iter()
+            .copied()
+            .filter(|(i, _)| *i != shared::item_id::GOLD)
+            .collect();
+        y += 6.0 * k;
+        if itens.is_empty() {
+            e::texto_ajustado(
+                "No items yet. A tenth of what anyone gathers on your islet lands here.",
+                a.x + 4.0,
+                y + 14.0 * k,
+                a.w - 8.0,
+                14,
+                e::SUAVE,
+            );
+            return;
+        }
+        let rh = (48.0 * k).max(e::ALVO_DO_DEDO + 4.0);
+        let colunas = if a.w > 700.0 { 2 } else { 1 };
+        let cw = (a.w - (colunas - 1) as f32 * 8.0) / colunas as f32;
+        let lista = Rect::new(a.x, y, a.w, a.y + a.h - y);
+        let linhas_por_pagina = ((lista.h - 42.0 * k) / rh).floor().max(1.0) as usize;
+        let range = paginacao_em(lista, itens.len().div_ceil(colunas), &mut self.pagina, rh, k);
+        let m = Vec2::from(mouse_position());
+        let _ = linhas_por_pagina;
+        let mut sacar = None;
+        for (li, linha) in range.clone().enumerate() {
+            for col in 0..colunas {
+                let Some((item, qtd)) = itens.get(linha * colunas + col).copied() else {
+                    continue;
+                };
+                let r = Rect::new(lista.x + col as f32 * (cw + 8.0), lista.y + li as f32 * rh, cw, rh - 4.0);
+                e::cartao(r, r.toca(m), false);
+                crate::icones::icone(item, Rect::new(r.x + 6.0, r.y + 4.0, rh - 12.0, rh - 12.0), None, None);
+                let nome = self.nomes.get(&item).cloned().unwrap_or_else(|| format!("Item {item}"));
+                let bw = 96.0 * k;
+                e::texto_ajustado(&nome, r.x + rh, r.y + r.h * 0.62, r.w - rh - bw - 90.0 * k, 15, e::TEXTO);
+                e::texto_ajustado(
+                    &crate::bolsa::milhar(qtd),
+                    r.x + r.w - bw - 84.0 * k,
+                    r.y + r.h * 0.62,
+                    76.0 * k,
+                    15,
+                    e::OURO,
+                );
+                if lider {
+                    let b = Rect::new(r.x + r.w - bw - 6.0, r.y + 6.0, bw, r.h - 12.0);
+                    if crate::ui::botao(b, "Take", true) && b.toca(m) && crate::foco::clique() {
+                        sacar = Some((item, qtd));
+                    }
+                }
+            }
+        }
+        if let Some((item, qtd)) = sacar {
+            self.enviar(Pedido::SacarBanco { item, qtd: qtd.min(1_000) as u32 }, s);
+        }
+        if lider {
+            e::texto_ajustado(
+                "Take sends up to 1,000 by mail.",
+                a.x + 4.0,
+                a.y + a.h - 6.0,
+                a.w * 0.5,
+                12,
+                e::SUAVE,
+            );
         }
     }
 
@@ -1410,10 +1586,7 @@ impl Social {
     ) {
         let feitas = c.missoes.iter().filter(|q| q.resgatada).count();
         e::texto_ajustado(
-            &format!(
-                "Clan quests · {feitas} of {} claimed. Each one pays gold into the clan bank; the leader or an officer claims it.",
-                c.missoes.len()
-            ),
+            &format!("{feitas} of {} claimed", c.missoes.len()),
             a.x + 4.0,
             a.y + 18.0 * k,
             a.w - 8.0,
@@ -1771,20 +1944,10 @@ impl Social {
             );
             y += 30.0 * k;
         }
-        // ── CLAN FLAG: flown on the clan's ships, its islet and the map ──
-        y = self.editor_de_bandeira(c, social::pode_no_cla(meu, A::Tag, 0), dir.x, y, dir.w, fh, k, s);
-        // ── CLAN BANK: the islet's gathering tax ──
-        y = self.banco_do_cla(c, social::pode_no_cla(meu, A::Tag, 0), dir.x, y, dir.w, k, s);
-        // ── CLAN SHOP: my clan points, while the clan holds an islet ──
-        y = self.loja_do_cla(c, dir.x, y, dir.w, k, s);
-        // Ranks, for whoever wonders what an officer can do.
-        texto_em_linhas(
-            "Leader: everything. Officers: invite, kick members, edit the notice. Select a member in Members to see their actions.",
-            Rect::new(dir.x, y, dir.w, (dir.y + dir.h - fh - 12.0 - y).max(0.0)),
-            13,
-            e::SUAVE,
-            0,
-        );
+        // The FLAG has a page of its own (Clan › Flag).
+        // The bank and the shop have pages of their own now, and who can
+        // do what is the line on top of every page.
+        let _ = y;
         let lider = meu == social::cargo::LIDER;
         if crate::ui::botao(
             Rect::new(dir.x + dir.w - 190.0 * k, dir.y + dir.h - fh, 190.0 * k, fh),
@@ -2268,7 +2431,7 @@ pub async fn previa() {
         amigos:vec!["MaréAlta".into(),"Navegante".into()],recebidos:vec!["Corsair".into()],enviados:vec!["Captain".into()],
         neste_canal:vec!["brunji".into(),"MaréAlta".into()],
         cartas:vec![social::Carta{id:1,de:"MaréAlta".into(),assunto:"Ready for the next adventure?".into(),texto:"Vamos reunir o grupo na vila e explorar as dungeons. Se precisar de ajuda, mande uma carta!".into(),quando:0,lida:false,oficial:false,anexos:vec![],resgatada:false}],
-        cla:Some(social::Cla{id:1,nome:"Tide Corsairs".into(),lider:"brunji".into(),aviso:"Meet at the village for the next expedition.".into(),membros:vec!["brunji".into(),"MaréAlta".into(),"Navegante".into(),"Captain".into()],tag:"TIDE".into(),oficiais:vec!["MaréAlta".into()],territorio:Some(1),bandeira:0x1_1040,imagem_bandeira:0,imagem:None,banco:vec![(60,1200),(345,300)],pontos:640,missoes:shared::missoes_cla::quadro(&shared::missoes_cla::Fatos{membros:6,bandeira:true,ilhota:true,niveis:vec![2,0,0,0,0,0,0,0],ouro:85_000,vitorias:0,forte:false},&[1,2])}),
+        cla:Some(social::Cla{id:1,nome:"Tide Corsairs".into(),lider:"brunji".into(),aviso:"Meet at the village for the next expedition.".into(),membros:vec!["brunji".into(),"MaréAlta".into(),"Navegante".into(),"Captain".into()],tag:"TIDE".into(),oficiais:vec!["MaréAlta".into()],territorio:Some(1),bandeira:0x1_1040,imagem_bandeira:0,imagem:None,banco:vec![(shared::item_id::GOLD,85_000),(60,1200),(345,300)],pontos:640,missoes:shared::missoes_cla::quadro(&shared::missoes_cla::Fatos{membros:6,bandeira:true,ilhota:true,niveis:vec![2,0,0,0,0,0,0,0],ouro:85_000,vitorias:0,forte:false},&[1,2])}),
         convites_cla:vec![], cargo:Some("admin".into()),destinatarios:42,oficiais:vec![],
         contatos: previa_contatos(),
         lista_negra: vec![
@@ -2304,9 +2467,10 @@ pub async fn previa() {
             next_frame().await;
         }
     }
+    ui.nomes = [(60u16, "Wood T1".to_string()), (345, "Iron ore".to_string())].into_iter().collect();
     // CLAN QUESTS: the line with some claimed, some ready, the rest open.
     ui.abrir(Aba::Cla);
-    ui.cla_missoes = true;
+    ui.cla_aba = ClaAba::Missoes;
     for _ in 0..3 {
         crate::render3d::camera_padrao();
         clear_background(Color::new(0.08, 0.12, 0.16, 1.0));
@@ -2317,10 +2481,23 @@ pub async fn previa() {
             .export_png(&format!("{saida}/cla-missoes.png"));
         next_frame().await;
     }
-    ui.cla_missoes = false;
+    for (nome, aba) in [("cla-banco", ClaAba::Banco), ("cla-loja", ClaAba::Loja), ("cla-bandeira", ClaAba::Bandeira)] {
+        ui.cla_aba = aba;
+        for _ in 0..3 {
+            crate::render3d::camera_padrao();
+            clear_background(Color::new(0.08, 0.12, 0.16, 1.0));
+            ui.desenha("brunji", &[], &vox, &solido);
+            unsafe { get_internal_gl().flush() };
+            rt.texture
+                .get_texture_data()
+                .export_png(&format!("{saida}/{nome}.png"));
+            next_frame().await;
+        }
+    }
+    ui.cla_aba = ClaAba::Membros;
     // The clan's Manage page, and the no-clan page with an invite.
     ui.abrir(Aba::Cla);
-    ui.cla_gerir = true;
+    ui.cla_aba = ClaAba::Gerir;
     ui.tag_cla = "tide".into();
     for (nome, sem_cla) in [("cla-gerir", false), ("cla-criar", true)] {
         if sem_cla {
