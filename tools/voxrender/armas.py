@@ -304,6 +304,16 @@ def espada_skin(estilo):
     if estilo == "real":
         v[(1, 6, 0)] = EXTRA1; v[(1, 6, 6)] = EXTRA1      # gems at the guard's tips
         v[(0, 3, 3)] = EXTRA2; v[(2, 3, 3)] = EXTRA2      # gold grip ring
+    if estilo == "glacial":
+        for k, y in enumerate(range(9, 23, 3)):           # ice shards, alternating sides
+            v[(1, y, 1 if k % 2 else 5)] = EXTRA1
+        v[(1, 7, 0)] = EXTRA1; v[(1, 7, 6)] = EXTRA1      # icicles on the guard
+    if estilo == "dragao":
+        for k, y in enumerate(range(8, 22, 2)):           # a flame-waved blade
+            v[(1, y, 1 if k % 2 else 5)] = ACO_FIO
+        v[(1, 7, 0)] = EXTRA1; v[(1, 7, 6)] = EXTRA1      # gold claws on the guard
+        v[(1, 5, 0)] = EXTRA1; v[(1, 5, 6)] = EXTRA1
+        v[(1, 0, 3)] = EXTRA2                             # the ember in the pommel
     return v, tam
 
 
@@ -332,6 +342,22 @@ def escudo_skin(estilo):
                 v[(x, y, z)] = EXTRA1                     # gold cross
             else:
                 v[(x, y, z)] = PINTURA if (y < c) == (z < c) else PINTURA_CLARA
+        elif estilo == "glacial":
+            eixo = abs(y - c) <= 0.6 or abs(z - c) <= 0.6
+            diag = abs(abs(y - c) - abs(z - c)) <= 0.6
+            if d <= 1.2:
+                v[(x, y, z)] = EXTRA2                     # the heart of the flake
+            elif (eixo or diag) and d <= 5.2:
+                v[(x, y, z)] = EXTRA1                     # the snowflake
+            else:
+                v[(x, y, z)] = PINTURA
+        elif estilo == "dragao":
+            if abs(y - c) <= 0.6 and d <= 3.6:
+                v[(x, y, z)] = EXTRA3                     # the slit pupil
+            elif d <= 3.6:
+                v[(x, y, z)] = EXTRA2                     # the burning iris
+            else:
+                v[(x, y, z)] = PINTURA if (y + z) % 3 else PINTURA_CLARA    # scales
     return v, tam
 
 
@@ -344,6 +370,13 @@ def katana_skin(estilo):
     if estilo == "lua":
         for y in (9, 10):
             v[(1, y, 1)] = EXTRA1                         # red habaki
+    if estilo == "jade":
+        for y in (9, 10):
+            v[(1, y, 1)] = EXTRA1                         # gold habaki
+        v[(1, 8, 1)] = EXTRA1                             # gold on the tsuba
+    if estilo == "fantasma":
+        for y in range(11, 27, 5):
+            v[(1, y, 1 + (1 if y >= 22 else 0))] = EXTRA1 # wisps along the flat
     return v, tam
 
 
@@ -359,6 +392,10 @@ def bainha_skin(estilo):
         elif estilo == "lua":
             lua = 9 <= y <= 14 and x == 0 and (y, z) not in ((11, 1), (12, 1), (11, 2), (12, 2))
             v[(x, y, z)] = LACA_ESC if lua and (y in (9, 14) or z != 1) else LACA   # crescent
+        elif estilo == "jade":
+            v[(x, y, z)] = LACA_ESC if (y + z) % 2 else LACA                        # scales
+        elif estilo == "fantasma":
+            v[(x, y, z)] = LACA_ESC if y % 5 == 0 else LACA                         # pale bands
     return v, tam
 
 
@@ -371,6 +408,13 @@ def pistola_skin(estilo):
         v[(1, 6, 5)] = EXTRA1; v[(1, 8, 5)] = EXTRA1      # engraving
     if estilo == "coral":
         v[(1, 1, 3)] = EXTRA1; v[(1, 0, 1)] = EXTRA1      # pearl inlay
+    if estilo == "rubi":
+        v[(1, 1, 3)] = EXTRA1; v[(1, 6, 5)] = EXTRA1      # rubies on the grip and barrel
+        v[(1, 9, 5)] = EXTRA1
+    if estilo == "ossos":
+        v[(1, 1, 3)] = EXTRA1; v[(1, 0, 1)] = EXTRA1      # skull eyes on the grip
+        for y in (5, 7, 9):
+            v[(1, y, 4)] = EXTRA2                         # teeth under the barrel
     return v, tam
 
 
@@ -379,6 +423,8 @@ def coldre_skin(estilo):
     if estilo == "relampago":
         for z in range(1, 5):
             v[(1, 5, z)] = EXTRA1
+    if estilo in ("rubi", "ossos"):
+        v[(1, 4, 2)] = EXTRA1; v[(1, 4, 3)] = EXTRA1      # a stud on the flap
     return v, tam
 
 
@@ -420,6 +466,31 @@ SKINS = {
         ACO: (56, 60, 74), ACO_ESC: (32, 34, 44), FERRO: (90, 220, 255),
         MADEIRA_ESC2: (30, 30, 36), LATAO: (90, 220, 255),
         COURO: (28, 28, 32), COURO_ESC: (18, 18, 22), EXTRA1: (110, 230, 255)}),
+    # ── the second batch (28/11/2026) ──
+    "glacial": ([("espada", espada_skin), ("escudo", escudo_skin)], {
+        ACO: (150, 214, 240), ACO_ESC: (84, 150, 200), ACO_FIO: (236, 250, 255),
+        COURO: (60, 84, 130), COURO_ESC: (42, 60, 98),
+        PINTURA: (60, 120, 186), PINTURA_CLARA: (150, 214, 240),
+        EXTRA1: (244, 252, 255), EXTRA2: (110, 230, 255)}),
+    "dragao": ([("espada", espada_skin), ("escudo", escudo_skin)], {
+        ACO: (190, 44, 34), ACO_ESC: (96, 20, 20), ACO_FIO: (255, 170, 60),
+        COURO: (40, 34, 36), COURO_ESC: (26, 22, 24),
+        PINTURA: (150, 30, 28), PINTURA_CLARA: (96, 18, 20),
+        EXTRA1: (236, 190, 70), EXTRA2: (255, 190, 50), EXTRA3: (16, 12, 14)}),
+    "jade": ([("katana", katana_skin), ("bainha", bainha_skin)], {
+        PRETO: (20, 86, 66), BRANCO: (232, 196, 84), ACO_FIO: (190, 250, 214), ACO_ESC: (60, 150, 110),
+        LACA: (30, 120, 92), LACA_ESC: (20, 84, 64), EXTRA1: (236, 196, 84)}),
+    "fantasma": ([("katana", katana_skin), ("bainha", bainha_skin)], {
+        PRETO: (70, 80, 96), BRANCO: (226, 240, 244), ACO_FIO: (214, 252, 248), ACO_ESC: (120, 170, 180),
+        LACA: (226, 236, 240), LACA_ESC: (130, 210, 208), EXTRA1: (120, 255, 236)}),
+    "rubi": ([("pistola", pistola_skin), ("coldre", coldre_skin)], {
+        ACO: (226, 228, 236), ACO_ESC: (170, 174, 186), FERRO: (90, 20, 30),
+        MADEIRA_ESC2: (54, 22, 30), LATAO: (236, 196, 84),
+        COURO: (70, 24, 34), COURO_ESC: (48, 16, 24), EXTRA1: (236, 40, 64)}),
+    "ossos": ([("pistola", pistola_skin), ("coldre", coldre_skin)], {
+        ACO: (232, 226, 206), ACO_ESC: (190, 182, 158), FERRO: (40, 36, 40),
+        MADEIRA_ESC2: (214, 206, 182), LATAO: (120, 112, 96),
+        COURO: (60, 52, 50), COURO_ESC: (40, 34, 34), EXTRA1: (24, 20, 24), EXTRA2: (244, 240, 226)}),
 }
 
 

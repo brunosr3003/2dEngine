@@ -426,6 +426,14 @@ fn nome_da_opcao(i: usize, v: u8, vestes: &[u16], chapeus: &[u16]) -> String {
     }
 }
 
+/// Where the preview writes: `MMO_PREVIA_SAIDA`, as the other previews, or /tmp.
+#[cfg(all(debug_assertions, not(any(target_os = "ios", target_os = "android"))))]
+fn pasta_da_previa() -> String {
+    let p = std::env::var("MMO_PREVIA_SAIDA").unwrap_or_else(|_| "/tmp".into());
+    let _ = std::fs::create_dir_all(&p);
+    p
+}
+
 /// Captura de desktop (MMO_PREVIA_APARENCIA); o jogo usa viewport na tela.
 #[cfg(all(debug_assertions, not(any(target_os = "ios", target_os = "android"))))]
 pub async fn previa(vox: &mut crate::vox::VoxCache) {
@@ -531,7 +539,7 @@ pub async fn previa(vox: &mut crate::vox::VoxCache) {
                 unsafe { get_internal_gl().flush() };
                 rt.texture
                     .get_texture_data()
-                    .export_png(&format!("/tmp/tempest-aparencia-{w}-{nome}.png"));
+                    .export_png(&format!("{}/tempest-aparencia-{w}-{nome}.png", pasta_da_previa()));
                 next_frame().await;
                 vox.atende_um_pendente(crate::render3d::VOXEL).await;
             }
@@ -616,7 +624,7 @@ async fn galeria(vox: &mut crate::vox::VoxCache, solido: &Material) {
         }
         rt.texture
             .get_texture_data()
-            .export_png(&format!("/tmp/tempest-aparencia-galeria-{nome}.png"));
+            .export_png(&format!("{}/tempest-aparencia-galeria-{nome}.png", pasta_da_previa()));
     }
     // Weapon skins, each up close; then every mount species in every coat.
     let armas: Vec<u16> = (0..ap::SKINS_DE_ARMA.len() as u16)
@@ -680,7 +688,7 @@ async fn galeria(vox: &mut crate::vox::VoxCache, solido: &Material) {
         }
         rt.texture
             .get_texture_data()
-            .export_png(&format!("/tmp/tempest-aparencia-galeria-{nome}.png"));
+            .export_png(&format!("{}/tempest-aparencia-galeria-{nome}.png", pasta_da_previa()));
     }
     crate::render3d::define_alvo(None);
 }

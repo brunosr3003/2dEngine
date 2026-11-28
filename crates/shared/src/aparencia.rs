@@ -48,7 +48,7 @@ pub const CHAPEU_BASE: u16 = 500;
 /// As roupas, na ordem dos ids (`ROUPA_BASE + i`). O nome e' o arquivo em
 /// `assets/vox/personagem/skins/`.
 /// Append only: the position is the id, saved in every character's look.
-pub const ROUPAS: [(&str, &str); 10] = [
+pub const ROUPAS: [(&str, &str); 16] = [
     ("aventureiro", "Adventurer"),
     ("mercenario", "Mercenary"),
     ("andarilho", "Wanderer"),
@@ -59,16 +59,24 @@ pub const ROUPAS: [(&str, &str); 10] = [
     ("arcanista", "Arcanist"),
     ("cavaleiro", "Knight"),
     ("nomade", "Dune Nomad"),
+    // The second batch (28/11/2026), all paid.
+    ("ronin", "Ronin"),
+    ("almirante", "Grand Admiral"),
+    ("geada", "Frost Warden"),
+    ("brasa", "Ember Raider"),
+    ("bruxo", "Abyss Warlock"),
+    ("bucaneiro", "Jade Buccaneer"),
 ];
 
 /// Price in TP of each outfit, same order as `ROUPAS`. 0 = free: unlocked
 /// from the first login and offered on the creation screen.
-pub const PRECO_DAS_ROUPAS: [u64; ROUPAS.len()] = [0, 0, 0, 300, 0, 0, 300, 300, 500, 300];
+pub const PRECO_DAS_ROUPAS: [u64; ROUPAS.len()] =
+    [0, 0, 0, 300, 0, 0, 300, 300, 500, 300, 400, 500, 400, 400, 500, 300];
 
 /// Os chapeus, na ordem dos ids (`CHAPEU_BASE + i`), em
 /// `assets/vox/personagem/chapeus/`.
 /// Append only, and at most 20: items 520+ are pet and mount accessories.
-pub const CHAPEUS: [(&str, &str); 14] = [
+pub const CHAPEUS: [(&str, &str); 20] = [
     ("capuz", "Hood"),
     ("pontudo", "Pointed Hat"),
     ("tricornio", "Tricorne"),
@@ -83,11 +91,18 @@ pub const CHAPEUS: [(&str, &str); 14] = [
     ("chifres", "Horned Helm"),
     ("turbante", "Turban"),
     ("coroa", "Crown"),
+    // The second batch (28/11/2026), all paid. The table is FULL at 20.
+    ("kabuto", "Kabuto"),
+    ("cartola", "Top Hat"),
+    ("kasa", "Straw Kasa"),
+    ("orelhas", "Cat Ears"),
+    ("flores", "Flower Crown"),
+    ("demonio", "Demon Horns"),
 ];
 
 /// Price in TP of each hat, same order as `CHAPEUS`. 0 = free.
 pub const PRECO_DOS_CHAPEUS: [u64; CHAPEUS.len()] =
-    [0, 0, 0, 0, 0, 0, 0, 0, 0, 200, 300, 300, 200, 500];
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 200, 300, 300, 200, 500, 300, 200, 200, 300, 200, 300];
 
 /// The first WEAPON skin id. Wardrobe id and bag item id are the same, as
 /// with hats. 600-619.
@@ -114,7 +129,7 @@ pub struct SkinDeArma {
 
 /// Append only: the position is the id. All paid — the owner: "there will be
 /// no free weapon or mount skin".
-pub const SKINS_DE_ARMA: [SkinDeArma; 14] = [
+pub static SKINS_DE_ARMA: [SkinDeArma; 20] = [
     SkinDeArma {
         sufixo: "solar",
         nome: "Sunforged",
@@ -199,6 +214,43 @@ pub const SKINS_DE_ARMA: [SkinDeArma; 14] = [
         conjunto: 3,
         preco: 600,
     },
+    // The second batch (28/11/2026). The 600-619 range is FULL at 20.
+    SkinDeArma {
+        sufixo: "glacial",
+        nome: "Glacial",
+        conjunto: 0,
+        preco: 400,
+    },
+    SkinDeArma {
+        sufixo: "dragao",
+        nome: "Dragonfire",
+        conjunto: 0,
+        preco: 600,
+    },
+    SkinDeArma {
+        sufixo: "jade",
+        nome: "Jade Serpent",
+        conjunto: 1,
+        preco: 400,
+    },
+    SkinDeArma {
+        sufixo: "fantasma",
+        nome: "Wraith",
+        conjunto: 1,
+        preco: 600,
+    },
+    SkinDeArma {
+        sufixo: "rubi",
+        nome: "Ruby Pistols",
+        conjunto: 2,
+        preco: 400,
+    },
+    SkinDeArma {
+        sufixo: "ossos",
+        nome: "Bone Pistols",
+        conjunto: 2,
+        preco: 600,
+    },
 ];
 
 /// Mount skins: a coat for WHATEVER mount is ridden, swapped by palette index
@@ -214,7 +266,13 @@ pub const SKINS_DE_MONTARIA: [(&str, &str, u64); 5] = [
 
 /// The weapon skin with this id.
 pub fn skin_de_arma(id: u16) -> Option<&'static SkinDeArma> {
-    SKINS_DE_ARMA.get(id.checked_sub(ARMA_SKIN_BASE)? as usize)
+    // The range is checked by hand, as in `skin_de_montaria`: with the table
+    // full (20, up to the mount skins' first id) the optimised iterator chain
+    // of `a_venda` crashed reading past it.
+    if id < ARMA_SKIN_BASE || id >= ARMA_SKIN_BASE + SKINS_DE_ARMA.len() as u16 {
+        return None;
+    }
+    SKINS_DE_ARMA.get((id - ARMA_SKIN_BASE) as usize)
 }
 
 /// The mount skin with this id: (sufixo, name, price).
@@ -306,10 +364,22 @@ pub fn cabelo_do_chapeu(id: u16) -> Option<u8> {
 
 /// As skins que a LOJA vende: as que existem e nao sao gratis.
 pub fn a_venda() -> Vec<u16> {
-    todas().filter(|id| !gratuita(*id)).collect()
+    let mut v = Vec::new();
+    for id in todas() {
+        if !gratuita(id) {
+            v.push(id);
+        }
+    }
+    v
 }
 
 /// The table price of a skin, 0 included. `None` = not a skin.
+///
+/// `inline(never)`, and the callers loop by hand: with rustc 1.95 the
+/// optimised `range.map().filter(gratuita).collect()` chains around this
+/// function answered wrong (a free outfit filtered out) or crashed once the
+/// tables grew on 28/11/2026. Found by `preco_por_item_separa_gratis_de_pago`.
+#[inline(never)]
 fn preco_da_tabela(id: u16) -> Option<u64> {
     if let Some(a) = skin_de_arma(id) {
         return Some(a.preco);
@@ -338,32 +408,51 @@ pub fn gratuita(id: u16) -> bool {
 
 /// As skins que todo personagem tem desde o primeiro login.
 pub fn gratuitas() -> Vec<u16> {
-    todas().filter(|id| gratuita(*id)).collect()
+    let mut v = Vec::new();
+    for id in todas() {
+        if gratuita(id) {
+            v.push(id);
+        }
+    }
+    v
 }
 
-/// Every wardrobe skin id, outfits then hats.
-fn todas() -> impl Iterator<Item = u16> {
-    (0..ROUPAS.len() as u16)
-        .map(|i| ROUPA_BASE + i)
-        .chain((0..CHAPEUS.len() as u16).map(|i| CHAPEU_BASE + i))
-        .chain((0..SKINS_DE_ARMA.len() as u16).map(|i| ARMA_SKIN_BASE + i))
-        .chain((0..SKINS_DE_MONTARIA.len() as u16).map(|i| MONTARIA_SKIN_BASE + i))
+/// Every wardrobe skin id: outfits, hats, weapon skins, mount skins.
+fn todas() -> Vec<u16> {
+    let mut v = Vec::new();
+    for (base, n) in [
+        (ROUPA_BASE, ROUPAS.len()),
+        (CHAPEU_BASE, CHAPEUS.len()),
+        (ARMA_SKIN_BASE, SKINS_DE_ARMA.len()),
+        (MONTARIA_SKIN_BASE, SKINS_DE_MONTARIA.len()),
+    ] {
+        for i in 0..n as u16 {
+            v.push(base + i);
+        }
+    }
+    v
 }
 
 /// The free outfits, in id order — what the creation screen offers.
 pub fn roupas_gratis() -> Vec<u16> {
-    (0..ROUPAS.len() as u16)
-        .map(|i| ROUPA_BASE + i)
-        .filter(|id| gratuita(*id))
-        .collect()
+    let mut v = Vec::new();
+    for i in 0..ROUPAS.len() as u16 {
+        if gratuita(ROUPA_BASE + i) {
+            v.push(ROUPA_BASE + i);
+        }
+    }
+    v
 }
 
 /// The free hats, in id order.
 pub fn chapeus_gratis() -> Vec<u16> {
-    (0..CHAPEUS.len() as u16)
-        .map(|i| CHAPEU_BASE + i)
-        .filter(|id| gratuita(*id))
-        .collect()
+    let mut v = Vec::new();
+    for i in 0..CHAPEUS.len() as u16 {
+        if gratuita(CHAPEU_BASE + i) {
+            v.push(CHAPEU_BASE + i);
+        }
+    }
+    v
 }
 
 /// O caminho inverso: que chapeu este indice de `cabelo` representa.

@@ -381,10 +381,129 @@ def coroa():
     return c, cores
 
 
+# ── the second batch (28/11/2026): six more, all paid ───────────────────
+
+def kabuto():
+    """Samurai kabuto: black lacquer bowl, a red neck guard flaring out in
+    lames at the back and sides, a short brim and a gold crescent crest."""
+    c = cx(11, 20, 7, 16, 40, 42, A1)
+    c.update(cx(12, 19, 8, 15, 43, 44, A1))
+    c.update(cx(13, 18, 9, 14, 45, 45, A2))
+    c.update(anel(11, 20, 7, 16, 40, 40, C1))          # gold rim
+    c.update(cx(11, 20, 17, 17, 40, 40, A3))           # brim
+    for k, z in enumerate((39, 38, 37, 36)):           # the neck guard
+        e = 1 + k // 2
+        cor = B1 if k % 2 == 0 else B2
+        for x in range(11 - e, 21 + e):
+            c[(x, 7 - e, z)] = cor
+        for y in range(7 - e, 13):
+            c[(11 - e, y, z)] = cor
+            c[(20 + e, y, z)] = cor
+    for (dx, z) in ((0, 42), (1, 43), (2, 44), (3, 45), (3, 46), (4, 47)):   # crescent
+        c[(15 - dx, 17, z)] = C1
+        c[(16 + dx, 17, z)] = C1
+    c[(15, 17, 41)] = C2; c[(16, 17, 41)] = C2
+    cores = {A1: (38, 34, 40), A2: (26, 24, 28), A3: (20, 18, 22), B1: (170, 34, 38),
+             B2: (124, 24, 28), C1: (236, 192, 72), C2: (188, 140, 44)}
+    return c, cores
+
+
+def cartola():
+    """Top hat: tall black silk cylinder, a curled brim and a wine band with
+    a gold buckle. The player's hair shows under it."""
+    c = cabelo_por_baixo(lados=True)
+    for p in [q for q in c if q[2] == 42]:
+        del c[p]
+    c.update(disco(15.5, 11.5, 7.2, 42, A2))           # brim
+    for p in borda({k: v for k, v in c.items() if k[2] == 42}, 42):
+        c[p] = A3
+    c.update(cx(12, 19, 8, 15, 43, 47, A1))            # the cylinder
+    c.update(cx(12, 19, 8, 8, 43, 47, A2))             # shaded back
+    c.update(anel(12, 19, 8, 15, 43, 44, B1))          # band
+    c[(15, 15, 43)] = C1; c[(16, 15, 43)] = C1
+    c[(15, 15, 44)] = C1; c[(16, 15, 44)] = C1
+    c.update(cx(12, 19, 8, 15, 47, 47, A3))            # flat top
+    cores = {A1: (34, 32, 38), A2: (24, 22, 28), A3: (50, 48, 56),
+             B1: (128, 30, 52), C1: (236, 196, 84)}
+    return c, cores
+
+
+def kasa():
+    """Conical straw hat: a wide low cone in rings of woven straw, a dark
+    tip and a chin cord. Hair shows under it."""
+    c = cabelo_por_baixo(lados=True)
+    for p in [q for q in c if q[2] == 42]:
+        del c[p]
+    for z, r, cor in ((42, 9.4, A2), (43, 7.4, A1), (44, 5.4, A2), (45, 3.4, A1), (46, 1.6, A3)):
+        c.update(disco(15.5, 11.5, r, z, cor))
+    for p in borda({k: v for k, v in c.items() if k[2] == 42}, 42):
+        c[p] = A3
+    for z in (40, 41):                                 # the cord by the cheeks
+        c[(11, 14, z)] = B1; c[(20, 14, z)] = B1
+    cores = {A1: (226, 198, 124), A2: (204, 172, 96), A3: (150, 118, 62), B1: (150, 40, 40)}
+    return c, cores
+
+
+def orelhas():
+    """Cat ears: two pointed ears in the player's own hair colour, pink
+    inside, on a thin dark band."""
+    c = cabelo_por_baixo()
+    for x0 in (11, 18):
+        c.update(cx(x0, x0 + 2, 10, 12, 43, 44, CAB[1]))
+        c.update(cx(x0 + 1, x0 + 1, 10, 12, 45, 45, CAB[1]))
+        c[(x0 + 1, 11, 46)] = CAB[2]
+        c[(x0 + 1, 12, 43)] = B1; c[(x0 + 1, 12, 44)] = B1     # the pink inside
+    c.update(cx(11, 20, 12, 12, 42, 42, A1))           # the band
+    for y in (11, 12):
+        c[(11, y, 41)] = A1; c[(20, y, 41)] = A1
+    cores = {A1: (40, 36, 44), B1: (244, 150, 170)}
+    return c, cores
+
+
+def flores():
+    """Flower crown: a ring of leaves around the head with blossoms in three
+    colours. Hair shows under and inside it."""
+    c = cabelo_por_baixo()
+    aro = anel(10, 21, 6, 17, 42, 42, A1)
+    c.update(aro)
+    k = 0
+    for (x, y, z) in sorted(aro, key=lambda q: math.atan2(q[1] - 11.5, q[0] - 15.5)):
+        k += 1
+        if k % 4 == 0:
+            flor = (G1, G2, G3)[(k // 4) % 3]
+            c[(x, y, 42)] = flor
+            c[(x, y, 43)] = flor
+        elif k % 4 == 2:
+            c[(x, y, 42)] = A2
+    cores = {A1: (74, 150, 78), A2: (50, 112, 58), G1: (240, 110, 150),
+             G2: (250, 214, 90), G3: (240, 240, 244)}
+    return c, cores
+
+
+def demonio():
+    """Demon horns: two ridged horns curling up and out from the temples,
+    dark red at the root to glowing embers at the tips."""
+    c = cabelo_por_baixo()
+    for lado in (-1, 1):
+        x0 = 12 if lado < 0 else 19
+        for k, (dx, z) in enumerate([(0, 43), (0, 44), (1, 45), (2, 46), (2, 47)]):
+            x = x0 + lado * dx
+            cor = A1 if k < 2 else (A2 if k < 4 else G1)
+            for y in (13, 14):
+                c[(x, y, z)] = cor
+            if k < 2:
+                c[(x - lado, 13, z)] = A1; c[(x - lado, 14, z)] = A1    # thick root
+        c[(x0, 12, 43)] = A3; c[(x0, 15, 43)] = A3
+    cores = {A1: (110, 22, 30), A2: (70, 14, 22), A3: (40, 10, 16), G1: (255, 150, 60)}
+    return c, cores
+
+
 # Order matches `shared::aparencia::CHAPEUS` (file names).
 CHAPEUS = {
     "capuz": capuz, "pontudo": pontudo, "tricornio": tricornio, "aba": aba,
     "boina_pena": boina_pena, "lenco": lenco, "faixa": faixa, "touca": touca,
     "palha": palha, "capitao": capitao, "elmo": elmo, "chifres": chifres,
     "turbante": turbante, "coroa": coroa,
+    "kabuto": kabuto, "cartola": cartola, "kasa": kasa, "orelhas": orelhas,
+    "flores": flores, "demonio": demonio,
 }

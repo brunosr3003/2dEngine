@@ -213,7 +213,85 @@ ROUPAS = [
       N.MANGA_ESC: (200, 178, 134), N.CALCA: (192, 160, 112), N.CALCA_ESC: (164, 132, 88),
       N.BOTA: (140, 100, 62), N.CINTO: (120, 60, 36), N.DET: (204, 96, 44), N.DET2: (150, 70, 34),
       N.CHAPEU: (214, 184, 134), N.CHAPEU_ESC: (180, 150, 104)}),
+    # ── the second batch (28/11/2026): six more, all paid ──
+    ("ronin", {"tunica": True, "saia": True, "ombreiras": True},
+     {N.CAMISA: (44, 54, 108), N.CAMISA_ESC: (32, 40, 84), N.MANGA: (44, 54, 108),
+      N.MANGA_ESC: (32, 40, 84), N.CALCA: (36, 34, 42), N.CALCA_ESC: (26, 24, 30),
+      N.BOTA: (30, 28, 30), N.CINTO: (170, 34, 38), N.DET: (60, 56, 64), N.DET2: (40, 38, 44),
+      N.METAL: (60, 56, 64), N.METAL_ESC: (40, 38, 44),
+      N.AVENTAL: (190, 40, 44), N.AVENTAL_ESC: (136, 26, 30)}),
+    ("almirante", {"casaco": True, "ombreiras": True, "luvas": True, "lenco_pescoco": True},
+     {N.CAMISA: (236, 236, 232), N.CAMISA_ESC: (206, 206, 202), N.MANGA: (240, 238, 230),
+      N.MANGA_ESC: (208, 206, 198), N.CALCA: (34, 44, 86), N.CALCA_ESC: (24, 32, 64),
+      N.BOTA: (28, 26, 30), N.CINTO: (200, 160, 60), N.DET: (240, 238, 230), N.DET2: (232, 190, 70),
+      N.METAL: (236, 196, 84), N.METAL_ESC: (190, 146, 52),
+      N.VIDRO1: (200, 40, 50), N.VIDRO2: (60, 110, 220)}),
+    ("geada", {"casaco": True, "capa": True, "luvas": True},
+     {N.CAMISA: (150, 196, 224), N.CAMISA_ESC: (112, 158, 192), N.MANGA: (96, 150, 196),
+      N.MANGA_ESC: (70, 118, 164), N.CALCA: (70, 96, 130), N.CALCA_ESC: (52, 74, 104),
+      N.BOTA: (236, 240, 244), N.CINTO: (60, 70, 90), N.DET: (96, 150, 196), N.DET2: (244, 246, 250),
+      N.CHAPEU: (228, 240, 250), N.CHAPEU_ESC: (186, 208, 228),
+      N.AVENTAL: (246, 248, 252), N.AVENTAL_ESC: (210, 222, 236)}),
+    ("brasa", {"sem_manga": True, "peitoral": True, "ombreiras": True, "luvas": True},
+     {N.CAMISA: (60, 30, 30), N.CAMISA_ESC: (40, 20, 22), N.MANGA: (60, 30, 30),
+      N.MANGA_ESC: (40, 20, 22), N.CALCA: (48, 40, 44), N.CALCA_ESC: (32, 26, 30),
+      N.BOTA: (36, 28, 30), N.CINTO: (120, 40, 26), N.DET: (150, 44, 30), N.DET2: (96, 28, 22),
+      N.METAL: (62, 54, 58), N.METAL_ESC: (38, 32, 36), N.VIDRO2: (255, 140, 40)}),
+    ("bruxo", {"tunica": True, "capa": True, "saia": True, "livro_cinto": True, "fita": True},
+     {N.CAMISA: (40, 36, 52), N.CAMISA_ESC: (28, 24, 38), N.MANGA: (40, 36, 52),
+      N.MANGA_ESC: (28, 24, 38), N.CALCA: (30, 28, 42), N.CALCA_ESC: (20, 18, 30),
+      N.BOTA: (24, 22, 30), N.CINTO: (30, 110, 110), N.DET: (60, 220, 200), N.DET2: (30, 130, 126),
+      N.CHAPEU: (34, 30, 46), N.CHAPEU_ESC: (22, 20, 32), N.VIDRO1: (90, 240, 220)}),
+    ("bucaneiro", {"colete": True, "listras": True, "lenco_pescoco": True, "bolsa": True,
+                   "manga_arregacada": True},
+     {N.CAMISA: (232, 232, 220), N.CAMISA_ESC: (40, 130, 100), N.MANGA: (232, 232, 220),
+      N.MANGA_ESC: (200, 200, 188), N.CALCA: (52, 60, 70), N.CALCA_ESC: (38, 44, 52),
+      N.BOTA: (76, 52, 36), N.CINTO: (190, 150, 60), N.DET: (30, 120, 92), N.DET2: (20, 86, 66)}),
 ]
+
+
+# Details an outfit adds to the TORSO on top of the `npcs.py` options — the
+# options are shared with the NPCs, and these belong to one outfit only.
+def _ronin(t):
+    t.update(cx(11, 20, 9, 14, 22, 23, N.AVENTAL))                 # the wide obi
+    t.update(cx(21, 21, 12, 13, 20, 23, N.AVENTAL_ESC))            # its knot at the hip
+    t[(21, 13, 19)] = N.AVENTAL_ESC
+
+
+def _almirante(t):
+    for (x, z, c) in ((12, 29, N.OURO), (13, 29, N.VIDRO1), (12, 28, N.VIDRO2), (13, 28, N.OURO)):
+        t[(x, 15, z)] = c                                          # medals
+    for q, c in list(t.items()):
+        if q[2] == 12 and c == N.DET:
+            t[q] = N.DET2                                          # gold hem
+
+
+def _geada(t):
+    t.update({q: N.AVENTAL for q in C.anel(11, 20, 8, 15, 31, 32, N.AVENTAL)})   # fur collar
+    for q, c in list(t.items()):
+        if q[2] in (12, 13) and c in (N.DET, N.CHAPEU_ESC):
+            t[q] = N.AVENTAL if (q[0] + q[1]) % 2 else N.AVENTAL_ESC            # fur hem
+
+
+def _brasa(t):
+    for (x, z) in ((13, 30), (14, 29), (14, 28), (15, 27), (16, 27), (17, 26), (17, 25),
+                   (18, 24), (12, 25), (13, 24), (18, 29)):
+        t[(x, 15, z)] = N.VIDRO2                                   # lava cracks in the plate
+
+
+def _bruxo(t):
+    for x in (14, 15, 16, 17):
+        t[(x, 8, 27)] = N.VIDRO1; t[(x, 8, 20)] = N.VIDRO1         # the sigil on the cape
+    for z in range(21, 27):
+        t[(13, 8, z)] = N.VIDRO1; t[(18, 8, z)] = N.VIDRO1
+    for (x, z) in ((15, 22), (16, 23), (15, 24), (16, 25)):
+        t[(x, 8, z)] = N.VIDRO1
+    for x in range(10, 22, 2):
+        t[(x, 8, 10)] = N.VIDRO1                                   # glowing hem
+
+
+EXTRAS = {"ronin": _ronin, "almirante": _almirante, "geada": _geada, "brasa": _brasa,
+          "bruxo": _bruxo}
 
 
 def roupa(o):
@@ -264,6 +342,8 @@ def main():
     # As roupas: um arquivo com as NOVE pecas do corpo (a cabeca vem do rosto).
     for nome, o, cores in ROUPAS:
         pecas = roupa(o)
+        if nome in EXTRAS:
+            EXTRAS[nome](pecas["torso"])
         for k, v in pecas.items():
             fora = [q for q in v if not (0 <= q[0] < M.W and 0 <= q[1] < M.D and 0 <= q[2] < M.H)]
             if fora:

@@ -47,6 +47,7 @@ Nov 20, 2026 — New ships and naval PvP
 - New: clan quests, in Clan › Quests. A line of goals that walks your clan through everything it can do (the flag, a crew of five and of ten, an islet, its village, walls and guards, a full bank, a war won, a fort on a main island). Each one pays gold into the clan bank once, claimed by the leader or an officer.
 - The clan panel is now split into pages: Members, Quests, Bank, Shop, Flag and Manage, each saying who can do what there. The Bank page shows the gold, the weekly upkeep it pays, what comes in and goes out, and every item by name.
 - Character sheet: when you lack the Energy for the next attribute point, a Find Energy button takes you to the nearest Energy vein and gathers it.
+- New in the TP shop and the wardrobe: six outfits (Ronin, Grand Admiral, Frost Warden, Ember Raider, Abyss Warlock, Jade Buccaneer), six hats (Kabuto, Top Hat, Straw Kasa, Cat Ears, Flower Crown, Demon Horns) and six weapon skins (Glacial and Dragonfire sword and shield, Jade Serpent and Wraith katana, Ruby and Bone pistols).
 
 Nov 13, 2026 — Clans, PK modes and the Prime Merchant
 
