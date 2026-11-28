@@ -44,7 +44,7 @@ Nov 20, 2026 — New ships and naval PvP
 - New characters get a first-quest tutorial: the screen dims and lights up your quest on the left; tap it and your character walks there by itself.
 - The "Rate Tempest" prompt now shows after half an hour of play.
 - The Menu now has one quest book, All quests (plus Dailies): what you are doing, what you can take, what is locked and what is done, by island, each card saying what to do and what it pays. Abandon and the magnifier that shows where to find an item moved here from the old quest journal.
-- New: clan quests, in Clan › Quests. A line of goals that walks your clan through everything it can do (the flag, a crew of five and of ten, an islet, its village, walls and guards, a full bank, a war won, a fort on a main island). Each one pays gold into the clan bank, claimed by the leader or an officer.
+- New: clan quests, in Clan › Quests. A line of goals that walks your clan through everything it can do (the flag, a crew of five and of ten, an islet, its village, walls and guards, a full bank, a war won, a fort on a main island). Each one pays gold into the clan bank once, claimed by the leader or an officer.
 
 Nov 13, 2026 — Clans, PK modes and the Prime Merchant
 
