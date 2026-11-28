@@ -62,6 +62,8 @@ pub struct Social {
     codigo_antes: String,
     /// Clan tab: the member list or the management page.
     cla_gerir: bool,
+    /// CLAN QUESTS: the clan tab shows the quest line (`missoes_cla`).
+    cla_missoes: bool,
     /// The member whose actions are showing.
     cla_sel: Option<String>,
     foco: Option<u8>,
@@ -1319,7 +1321,7 @@ impl Social {
             &c.nome,
         );
         let tx = cab.x + 62.0 * k;
-        let seg_w = 230.0 * k;
+        let seg_w = 330.0 * k;
         e::texto_ajustado(
             &c.nome,
             tx,
@@ -1351,32 +1353,136 @@ impl Social {
             14,
             e::SUAVE,
         );
-        // Members | Manage.
+        // Members | Quests | Manage.
         let m = Vec2::from(mouse_position());
-        for (i, (rotulo, gerir)) in [("Members", false), ("Manage", true)]
-            .into_iter()
-            .enumerate()
+        let resgata = meu == social::cargo::LIDER || meu == social::cargo::OFICIAL;
+        for (i, (rotulo, gerir, missoes)) in [
+            ("Members", false, false),
+            ("Quests", false, true),
+            ("Manage", true, false),
+        ]
+        .into_iter()
+        .enumerate()
         {
             let r = Rect::new(
-                cab.x + cab.w - seg_w - 10.0 * k + i as f32 * seg_w * 0.5,
+                cab.x + cab.w - seg_w - 10.0 * k + i as f32 * seg_w / 3.0,
                 cab.y + 11.0 * k,
-                seg_w * 0.5 - 4.0,
+                seg_w / 3.0 - 4.0,
                 40.0 * k,
             );
-            e::aba(r, rotulo, self.cla_gerir == gerir, r.toca(m));
+            let ativa = self.cla_gerir == gerir && self.cla_missoes == missoes;
+            e::aba(r, rotulo, ativa, r.toca(m));
             if gerir && meu == social::cargo::LIDER && c.tag.is_empty() {
+                e::badge(r);
+            }
+            // A quest ready to claim lights the tab for whoever can claim it.
+            if missoes && resgata && c.missoes.iter().any(|q| q.pronta() && !q.resgatada) {
                 e::badge(r);
             }
             if r.toca(m) && crate::foco::clique() {
                 self.cla_gerir = gerir;
+                self.cla_missoes = missoes;
+                self.pagina = 0;
                 self.foco = None;
             }
         }
         let corpo = Rect::new(a.x, cab.y + cab.h + 10.0 * k, a.w, a.h - cab.h - 10.0 * k);
         if self.cla_gerir {
             self.cla_gerir_ui(corpo, &c, meu, k, d, s);
+        } else if self.cla_missoes {
+            self.cla_missoes_ui(corpo, &c, resgata, k, s);
         } else {
             self.cla_membros_ui(corpo, &c, eu, meu, &membros, agora, k, s);
+        }
+    }
+
+    /// CLAN QUESTS (owner, 28/11/2026): the line that walks the clan through
+    /// everything it can do — flag, crew, islet, village, walls, guards,
+    /// bank, a war, a fort. Each card says what to do; the leader or an
+    /// officer claims a finished one, and its gold goes into the clan bank.
+    fn cla_missoes_ui(
+        &mut self,
+        a: Rect,
+        c: &social::Cla,
+        resgata: bool,
+        k: f32,
+        s: &mut Vec<ClientMessage>,
+    ) {
+        let feitas = c.missoes.iter().filter(|q| q.resgatada).count();
+        e::texto_ajustado(
+            &format!(
+                "Clan quests · {feitas} of {} claimed. Each one pays gold into the clan bank; the leader or an officer claims it.",
+                c.missoes.len()
+            ),
+            a.x + 4.0,
+            a.y + 18.0 * k,
+            a.w - 8.0,
+            13,
+            e::SUAVE,
+        );
+        let topo = a.y + 30.0 * k;
+        let rh = 80.0 * k;
+        let lista = Rect::new(a.x, topo, a.w, a.y + a.h - topo);
+        // The ones to claim first, then the open ones in order, claimed last.
+        let mut ordem: Vec<&shared::missoes_cla::MissaoCla> = c.missoes.iter().collect();
+        ordem.sort_by_key(|q| match (q.resgatada, q.pronta()) {
+            (false, true) => 0,
+            (false, false) => 1,
+            (true, _) => 2,
+        });
+        let range = paginacao_em(lista, ordem.len(), &mut self.pagina, rh, k);
+        let m = Vec2::from(mouse_position());
+        let mut pedido = None;
+        for (i, q) in ordem[range].iter().enumerate() {
+            let Some(d) = shared::missoes_cla::def(q.id) else {
+                continue;
+            };
+            let r = Rect::new(lista.x, lista.y + i as f32 * rh, lista.w, rh - 6.0);
+            let pronta = q.pronta() && !q.resgatada;
+            e::cartao(r, r.toca(m), pronta);
+            let bw = 128.0 * k;
+            let tw = r.w - bw - 36.0 * k;
+            let cor_titulo = if q.resgatada {
+                e::SUAVE
+            } else if pronta {
+                e::OURO
+            } else {
+                e::TEXTO
+            };
+            e::texto_ajustado(d.titulo, r.x + 14.0, r.y + 22.0 * k, tw, 17, cor_titulo);
+            e::texto_ajustado(d.como, r.x + 14.0, r.y + 41.0 * k, tw, 13, e::SUAVE);
+            let numero = |v: u64| crate::bolsa::milhar(v);
+            let rotulo = format!("{} / {}", numero(q.feito), numero(q.alvo));
+            e::barra(
+                Rect::new(r.x + 14.0, r.y + 50.0 * k, tw, 14.0 * k),
+                q.feito as f32 / q.alvo.max(1) as f32,
+                0.0,
+                if q.resgatada { e::SUAVE } else { e::OURO },
+                Some(&rotulo),
+            );
+            // The reward on top, the claim under it.
+            let bx = r.x + r.w - bw - 12.0;
+            e::texto_ajustado(
+                &format!("+{} gold", numero(d.ouro)),
+                bx,
+                r.y + 22.0 * k,
+                bw,
+                15,
+                e::AUTO,
+            );
+            let b = Rect::new(bx, r.y + 32.0 * k, bw, 32.0 * k);
+            if q.resgatada {
+                e::texto_ajustado("Claimed", bx + 8.0, b.y + 22.0 * k, bw - 8.0, 14, e::SUAVE);
+            } else if pronta && resgata {
+                if crate::ui::botao(b, "Claim", true) && b.toca(m) && crate::foco::clique() {
+                    pedido = Some(q.id);
+                }
+            } else if pronta {
+                e::texto_ajustado("Leader claims", bx + 8.0, b.y + 22.0 * k, bw - 8.0, 13, e::SUAVE);
+            }
+        }
+        if let Some(id) = pedido {
+            self.enviar(Pedido::ResgatarMissaoCla { id }, s);
         }
     }
 
@@ -2162,7 +2268,7 @@ pub async fn previa() {
         amigos:vec!["MaréAlta".into(),"Navegante".into()],recebidos:vec!["Corsair".into()],enviados:vec!["Captain".into()],
         neste_canal:vec!["brunji".into(),"MaréAlta".into()],
         cartas:vec![social::Carta{id:1,de:"MaréAlta".into(),assunto:"Ready for the next adventure?".into(),texto:"Vamos reunir o grupo na vila e explorar as dungeons. Se precisar de ajuda, mande uma carta!".into(),quando:0,lida:false,oficial:false,anexos:vec![],resgatada:false}],
-        cla:Some(social::Cla{id:1,nome:"Tide Corsairs".into(),lider:"brunji".into(),aviso:"Meet at the village for the next expedition.".into(),membros:vec!["brunji".into(),"MaréAlta".into(),"Navegante".into(),"Captain".into()],tag:"TIDE".into(),oficiais:vec!["MaréAlta".into()],territorio:Some(1),bandeira:0x1_1040,imagem_bandeira:0,imagem:None,banco:vec![(60,1200),(345,300)],pontos:640}),
+        cla:Some(social::Cla{id:1,nome:"Tide Corsairs".into(),lider:"brunji".into(),aviso:"Meet at the village for the next expedition.".into(),membros:vec!["brunji".into(),"MaréAlta".into(),"Navegante".into(),"Captain".into()],tag:"TIDE".into(),oficiais:vec!["MaréAlta".into()],territorio:Some(1),bandeira:0x1_1040,imagem_bandeira:0,imagem:None,banco:vec![(60,1200),(345,300)],pontos:640,missoes:shared::missoes_cla::quadro(&shared::missoes_cla::Fatos{membros:6,bandeira:true,ilhota:true,niveis:vec![2,0,0,0,0,0,0,0],ouro:85_000,vitorias:0,forte:false},&[1,2])}),
         convites_cla:vec![], cargo:Some("admin".into()),destinatarios:42,oficiais:vec![],
         contatos: previa_contatos(),
         lista_negra: vec![
@@ -2198,6 +2304,20 @@ pub async fn previa() {
             next_frame().await;
         }
     }
+    // CLAN QUESTS: the line with some claimed, some ready, the rest open.
+    ui.abrir(Aba::Cla);
+    ui.cla_missoes = true;
+    for _ in 0..3 {
+        crate::render3d::camera_padrao();
+        clear_background(Color::new(0.08, 0.12, 0.16, 1.0));
+        ui.desenha("brunji", &[], &vox, &solido);
+        unsafe { get_internal_gl().flush() };
+        rt.texture
+            .get_texture_data()
+            .export_png(&format!("{saida}/cla-missoes.png"));
+        next_frame().await;
+    }
+    ui.cla_missoes = false;
     // The clan's Manage page, and the no-clan page with an invite.
     ui.abrir(Aba::Cla);
     ui.cla_gerir = true;
@@ -2317,6 +2437,7 @@ mod testes {
             imagem: None,
             banco: vec![],
             pontos: 0,
+            missoes: vec![],
         }
     }
 

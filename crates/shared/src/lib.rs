@@ -65,6 +65,7 @@ pub mod renascimento;
 pub mod skills;
 pub mod terreno;
 pub mod territorio;
+pub mod missoes_cla;
 pub mod troca;
 pub mod viagem;
 pub mod vila;

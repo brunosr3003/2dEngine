@@ -66,6 +66,8 @@ pub async fn init(pool: &PgPool) -> Result<()> {
         "CREATE TABLE IF NOT EXISTS cla_banco (cla BIGINT NOT NULL REFERENCES social_clas(id) ON DELETE CASCADE, item INTEGER NOT NULL, qtd BIGINT NOT NULL, PRIMARY KEY(cla,item))",
         // One-time upload codes (the game asks, the site spends).
         "CREATE TABLE IF NOT EXISTS cla_bandeira_codigos (codigo TEXT PRIMARY KEY, cla BIGINT NOT NULL REFERENCES social_clas(id) ON DELETE CASCADE, nome TEXT NOT NULL, expira BIGINT NOT NULL)",
+        // CLAN QUESTS (`shared::missoes_cla`): the ones each clan claimed.
+        "CREATE TABLE IF NOT EXISTS cla_missoes (cla BIGINT NOT NULL REFERENCES social_clas(id) ON DELETE CASCADE, missao SMALLINT NOT NULL, quando BIGINT NOT NULL, PRIMARY KEY(cla,missao))",
     ] {
         sqlx::query(sql).execute(pool).await?;
     }
@@ -124,6 +126,62 @@ pub async fn somar_pontos(pool: &PgPool, cla: i64, nome: &str, pts: u32) -> Resu
     .execute(pool)
     .await?;
     Ok(())
+}
+
+/// CLAN QUESTS: the clan's real state, as `shared::missoes_cla` reads it.
+async fn fatos_do_cla(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    cla: i64,
+) -> Result<shared::missoes_cla::Fatos> {
+    let forte = shared::territorio::PRIMEIRO_FORTE as i16;
+    let (membros, bandeira, ouro, vitorias, tem_forte): (i64, bool, i64, i64, bool) = sqlx::query_as(
+        "SELECT \
+           (SELECT count(*) FROM social_membros WHERE cla=$1), \
+           (SELECT bandeira IS NOT NULL FROM social_clas WHERE id=$1) \
+             OR EXISTS(SELECT 1 FROM cla_bandeira_imagem WHERE cla=$1 AND estado=$3), \
+           COALESCE((SELECT qtd FROM cla_banco WHERE cla=$1 AND item=$2), 0), \
+           (SELECT count(*) FROM territorio_guerras WHERE vencedor=$1), \
+           EXISTS(SELECT 1 FROM territorios WHERE cla=$1 AND ilhota >= $4)",
+    )
+    .bind(cla)
+    .bind(shared::item_id::GOLD as i32)
+    .bind(shared::bandeira::IMAGEM_APROVADA as i16)
+    .bind(forte)
+    .fetch_one(&mut **tx)
+    .await?;
+    let niveis: Option<Vec<i16>> =
+        sqlx::query_scalar("SELECT niveis FROM territorios WHERE cla=$1 AND ilhota < $2")
+            .bind(cla)
+            .bind(forte)
+            .fetch_optional(&mut **tx)
+            .await?;
+    Ok(shared::missoes_cla::Fatos {
+        membros: membros.max(0) as u32,
+        bandeira,
+        ilhota: niveis.is_some(),
+        niveis: niveis
+            .unwrap_or_default()
+            .into_iter()
+            .map(|n| n.clamp(0, u8::MAX as i16) as u8)
+            .collect(),
+        ouro: ouro.max(0) as u64,
+        vitorias: vitorias.max(0) as u32,
+        forte: tem_forte,
+    })
+}
+
+/// CLAN QUESTS: the line with this clan's progress and claims.
+async fn missoes_do_cla(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    cla: i64,
+) -> Result<Vec<shared::missoes_cla::MissaoCla>> {
+    let fatos = fatos_do_cla(tx, cla).await?;
+    let feitas: Vec<i16> = sqlx::query_scalar("SELECT missao FROM cla_missoes WHERE cla=$1")
+        .bind(cla)
+        .fetch_all(&mut **tx)
+        .await?;
+    let feitas: Vec<u8> = feitas.into_iter().map(|m| m as u8).collect();
+    Ok(shared::missoes_cla::quadro(&fatos, &feitas))
 }
 
 /// TERRITORIES 4.6: the gathering TAX into clan `cla`'s bank.
@@ -727,6 +785,38 @@ pub async fn executar(pool: &PgPool, eu: &str, pedido: &Pedido) -> Result<()> {
                 "Taken out of your clan's bank.",
                 &[shared::social::Anexo { item_id: *item, qtd: qtd as u32, instance: None }],
             )
+            .await?;
+        }
+        // CLAN QUESTS: the leader or an officer claims a finished one; its
+        // gold goes into the bank (which never pays out gold), once per clan.
+        Pedido::ResgatarMissaoCla { id: missao } => {
+            let id = permitido(&mut tx, eu, AcaoCla::Aviso, 0).await?;
+            let Some(d) = shared::missoes_cla::def(*missao) else {
+                bail!("That clan quest does not exist.");
+            };
+            let fatos = fatos_do_cla(&mut tx, id).await?;
+            let (feito, alvo) = shared::missoes_cla::progresso(d, &fatos);
+            if feito < alvo {
+                bail!("The clan has not finished that quest yet.");
+            }
+            let nova = sqlx::query(
+                "INSERT INTO cla_missoes(cla,missao,quando) VALUES($1,$2,extract(epoch from now())::bigint) ON CONFLICT DO NOTHING",
+            )
+            .bind(id)
+            .bind(d.id as i16)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+            if nova == 0 {
+                bail!("Your clan already claimed that quest.");
+            }
+            sqlx::query(
+                "INSERT INTO cla_banco(cla,item,qtd) VALUES($1,$2,$3) ON CONFLICT (cla,item) DO UPDATE SET qtd = cla_banco.qtd + EXCLUDED.qtd",
+            )
+            .bind(id)
+            .bind(shared::item_id::GOLD as i32)
+            .bind(d.ouro as i64)
+            .execute(&mut *tx)
             .await?;
         }
         Pedido::ComprarLojaCla { indice } => {
@@ -1410,6 +1500,7 @@ pub async fn estado(pool: &PgPool, eu: &str) -> Result<Estado> {
                 .await?
                 .unwrap_or(0)
                 .clamp(0, u32::MAX as i64) as u32,
+            missoes: missoes_do_cla(&mut tx, id).await?,
         });
     }
     // CLAN FLAGS: the custom images flying now, for the Reports tab.
@@ -2050,6 +2141,7 @@ mod tests {
         .is_err());
         assert_eq!(estado(p, "Dani").await?.cartas.len(), 100);
         territorios_e_cla_nomade(p).await?;
+        missoes_do_cla_no_banco(p).await?;
         Ok(())
     }
 
@@ -2057,6 +2149,53 @@ mod tests {
     /// `MAX_NOMADE` members; only the leader or an officer claims; one islet
     /// per clan, one clan per islet; the clan panel shows it; holding an
     /// islet lifts the cap; dissolving frees the islet.
+    /// CLAN QUESTS: progress comes from the clan's real state; the leader or
+    /// an officer claims a finished one, once, and its gold lands in the
+    /// bank; a plain member cannot, nor can anyone claim an unfinished one.
+    async fn missoes_do_cla_no_banco(p: &PgPool) -> Result<()> {
+        for n in ["Quim", "Quel", "Qadu"] {
+            sqlx::query("INSERT INTO characters VALUES($1,1)").bind(n).execute(p).await?;
+        }
+        executar(p, "Quim", &Pedido::CriarCla { nome: "Quilha".into(), tag: "QLH".into() }).await?;
+        executar(p, "Quim", &Pedido::ConvidarCla { nome: "Quel".into() }).await?;
+        let convite = estado(p, "Quel").await?.convites_cla[0].id;
+        executar(p, "Quel", &Pedido::ResponderCla { id: convite, aceitar: true }).await?;
+        let q = estado(p, "Quim").await?.cla.unwrap().missoes;
+        assert_eq!(q.len(), shared::missoes_cla::MISSOES.len());
+        let pronta = |q: &[shared::missoes_cla::MissaoCla], id: u8| {
+            q.iter().find(|m| m.id == id).unwrap().pronta()
+        };
+        assert!(pronta(&q, 1), "founding is done at once");
+        assert!(!pronta(&q, 4), "no islet yet");
+        assert!(
+            executar(p, "Quim", &Pedido::ResgatarMissaoCla { id: 4 }).await.is_err(),
+            "an unfinished quest cannot be claimed"
+        );
+        assert!(
+            executar(p, "Quel", &Pedido::ResgatarMissaoCla { id: 1 }).await.is_err(),
+            "a plain member cannot claim"
+        );
+        executar(p, "Quim", &Pedido::ResgatarMissaoCla { id: 1 }).await?;
+        assert!(
+            executar(p, "Quim", &Pedido::ResgatarMissaoCla { id: 1 }).await.is_err(),
+            "once per clan"
+        );
+        let c = estado(p, "Quel").await?.cla.unwrap();
+        assert!(c.missoes.iter().find(|m| m.id == 1).unwrap().resgatada);
+        let ouro = shared::missoes_cla::def(1).unwrap().ouro;
+        assert!(c.banco.contains(&(shared::item_id::GOLD, ouro)), "{:?}", c.banco);
+        // An officer can claim too, once the islet is held.
+        executar(p, "Quim", &Pedido::CargoCla { nome: "Quel".into(), oficial: true }).await?;
+        reivindicar(p, "Quim", 7).await?;
+        assert!(pronta(&estado(p, "Quel").await?.cla.unwrap().missoes, 4));
+        executar(p, "Quel", &Pedido::ResgatarMissaoCla { id: 4 }).await?;
+        let banco = estado(p, "Quim").await?.cla.unwrap().banco;
+        let esperado = ouro + shared::missoes_cla::def(4).unwrap().ouro;
+        assert!(banco.contains(&(shared::item_id::GOLD, esperado)), "{banco:?}");
+        executar(p, "Quim", &Pedido::DissolverCla).await?;
+        Ok(())
+    }
+
     async fn territorios_e_cla_nomade(p: &PgPool) -> Result<()> {
         let nomes: Vec<String> = (1..=9).map(|k| format!("M{k}")).collect();
         for n in ["Eva", "Fabi", "Gil"].iter().map(|s| s.to_string()).chain(nomes.clone()) {

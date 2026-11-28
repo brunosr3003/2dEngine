@@ -117,6 +117,11 @@ pub enum Pedido {
     ComprarLojaCla {
         indice: u8,
     },
+    /// CLAN QUESTS: claim quest `id` of `missoes_cla::MISSOES` (leader or
+    /// officer, once per clan): its gold goes into the clan bank. Appended.
+    ResgatarMissaoCla {
+        id: u8,
+    },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -294,6 +299,8 @@ pub struct Cla {
     /// THE CLAN SHOP: my own clan points (`territorio::loja_do_cla`).
     /// Appended.
     pub pontos: u32,
+    /// CLAN QUESTS: the line's progress (`missoes_cla::quadro`). Appended.
+    pub missoes: Vec<crate::missoes_cla::MissaoCla>,
 }
 
 /// A friend or clan member, as the social panel shows them.

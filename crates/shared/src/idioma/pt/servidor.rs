@@ -18,6 +18,10 @@ pub const VERBETES: &[(&str, &str)] = &[
     ("Your clan already holds a territory islet.", "Seu clã já tem uma ilhota de território."),
     ("Only the clan leader or an officer can claim an islet.", "Só o líder ou um oficial do clã pode tomar uma ilhota."),
     ("{i} now belongs to {c}.", "{i} agora pertence a {c}."),
+    // social.rs — missões do clã
+    ("That clan quest does not exist.", "Essa missão do clã não existe."),
+    ("The clan has not finished that quest yet.", "O clã ainda não terminou essa missão."),
+    ("Your clan already claimed that quest.", "Seu clã já resgatou essa missão."),
     ("This islet is already being claimed.", "Esta ilhota já está sendo tomada."),
     ("Your clan already holds a main-island fort: one per clan.", "Seu clã já tem um forte de ilha principal: um por clã."),
     ("Hull repaired at your clan's islet, free.", "Casco reparado na ilhota do clã, de graça."),
