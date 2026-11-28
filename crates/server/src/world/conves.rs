@@ -1880,6 +1880,14 @@ mod testes {
         );
         w.step(shared::TICK_DT);
         assert!(w.npcs_das_ilhotas.contains_key(&0), "the NPCs stand there");
+        // ...and reach the clients: the snapshot only sends what has a
+        // `Velocity`.
+        for e in &w.npcs_das_ilhotas[&0] {
+            assert!(
+                w.ecs.get::<&Velocity>(*e).is_ok(),
+                "an islet NPC without Velocity is never sent to the client"
+            );
+        }
         let corpo_e = w.sessions[&sid].entity.unwrap();
         let por = |w: &mut GameWorld, p: Vec2| w.ecs.get::<&mut Position>(corpo_e).unwrap().0 = p;
         let dar = |w: &mut GameWorld, t: usize, n: u8| {

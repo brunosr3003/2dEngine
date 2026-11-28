@@ -52,6 +52,20 @@ fn governador_inimigo_perto(w: &crate::world::World) -> Option<u8> {
     (p.distance(tr::pos_do_governador(l.centro)) <= tr::ALCANCE_DO_NPC).then_some(l.k)
 }
 
+/// Where the pill goes: over the helm toggle — and clear of the chat box.
+/// It sat ON the chat's row, and the tap opened the chat instead (owner,
+/// 28/11/2026: "I can't click those buttons").
+fn ret_da_pilula(z: &crate::hud_layout::Zonas) -> Rect {
+    let leme = crate::mar_ui::retangulo_do_leme(z);
+    let mut r = Rect::new(leme.x - 60.0 * z.s, leme.y - 52.0 * z.s, leme.w + 120.0 * z.s, 42.0 * z.s);
+    let c = z.chat;
+    let cruza = r.x < c.x + c.w && c.x < r.x + r.w && r.y < c.y + c.h && c.y < r.y + r.h;
+    if cruza {
+        r.y = c.y - r.h - 8.0 * z.s;
+    }
+    r
+}
+
 impl IlhaUi {
     /// The "Governor" / "Farmer" pill over the helm toggle, when I stand by
     /// one of them on my clan's islet; it opens the panel. Walking away
@@ -69,8 +83,7 @@ impl IlhaUi {
                     (None, false) => ("Declare war", PedidoNavio::DeclararGuerra),
                     (Some(_), false) => return None,
                 };
-                let leme = crate::mar_ui::retangulo_do_leme(z);
-                let r = Rect::new(leme.x - 60.0 * z.s, leme.y - 52.0 * z.s, leme.w + 120.0 * z.s, 42.0 * z.s);
+                let r = ret_da_pilula(z);
                 if crate::ui::botao(r, rotulo, true) {
                     return Some(pedido);
                 }
@@ -87,8 +100,7 @@ impl IlhaUi {
         if self.aberto.is_some() {
             return None;
         }
-        let leme = crate::mar_ui::retangulo_do_leme(z);
-        let r = Rect::new(leme.x - 60.0 * z.s, leme.y - 52.0 * z.s, leme.w + 120.0 * z.s, 42.0 * z.s);
+        let r = ret_da_pilula(z);
         if crate::ui::botao(r, if gov { "Governor" } else { "Farmer" }, true) {
             self.aberto = Some((k, gov));
         }

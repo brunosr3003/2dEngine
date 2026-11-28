@@ -559,9 +559,14 @@ impl GameWorld {
                 // Facing out from the heart.
                 let olha = (pos - ilha.centro).normalize_or_zero();
                 let yaw = olha.x.atan2(olha.y);
+                // `Velocity` is not decoration: `send_snapshots` only sends
+                // what has one. Without it the Governor and the Farmer stood
+                // on the islet for the server alone — the client showed the
+                // pill by position and no NPC (owner, 28/11/2026).
                 es.push(self.ecs.spawn((
                     NetId(eid),
                     Position(pos),
+                    Velocity(Vec2::ZERO),
                     EntityKind::Npc(9),
                     NpcDaVilaTag {
                         nome: papel.nome().into(),
