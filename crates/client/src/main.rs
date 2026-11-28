@@ -4781,6 +4781,21 @@ impl Jogo {
         }
     }
 
+    /// "FIND" ENERGY: closes the panels and auto-gathers Energy only, from
+    /// the nearest vein on the island (the server looks island-wide for
+    /// `COLETA_TIPO_ENERGIA`); the travel walks there.
+    fn buscar_energia(&mut self) {
+        let Some(eu) = self.world.self_pos() else {
+            return;
+        };
+        self.fecha_paineis();
+        self.auto_combate.parar();
+        self.auto_coleta.ligar(eu, get_time());
+        self.auto_coleta.filtro = Some((shared::COLETA_TIPO_ENERGIA, eu));
+        self.chat
+            .push("Going to the nearest Energy vein: the blue crystals give Energy.".into());
+    }
+
     /// Um item do Menu Principal. Abrir pelo Menu empilha: Esc volta a ele.
     fn abrir_do_menu(&mut self, item: menu::Item) {
         use menu::Item;
@@ -8808,6 +8823,9 @@ impl Jogo {
             );
             if let Some(pedido) = pedido {
                 self.envia(pedido);
+            }
+            if std::mem::take(&mut self.ficha_ui.buscar_energia) {
+                self.buscar_energia();
             }
             // PATHS: the sheet gives way to the tree, which asks for a fresh state.
             if std::mem::take(&mut self.ficha_ui.abrir_caminhos) {

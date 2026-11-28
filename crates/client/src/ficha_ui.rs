@@ -31,6 +31,9 @@ pub struct FichaUi {
     pontos: Option<(u32, [u32; STAT_COUNT])>,
     /// Saldo de Energia da evolucao: alocar atributo tambem gasta dela.
     energia: u64,
+    /// "Find" tapped: the game goes to the nearest Energy vein. Consumed by
+    /// `main` (`buscar_energia`).
+    pub buscar_energia: bool,
     confirmar_reset: bool,
     proficiencias: Option<[u64; shared::PROF_COUNT]>,
     aba_proficiencias: bool,
@@ -428,8 +431,9 @@ impl FichaUi {
             crate::bolsa::milhar(self.energia),
             crate::bolsa::milhar(custo)
         );
+        let x_energia = esq.x + esq.w - 14.0 * f - estilo::medir(&texto_energia, 13);
         estilo::texto(
-            esq.x + esq.w - 14.0 * f - estilo::medir(&texto_energia, 13),
+            x_energia,
             esq.y + 27.0 * f,
             &texto_energia,
             13,
@@ -439,6 +443,19 @@ impl FichaUi {
                 estilo::VERMELHO
             },
         );
+        // NO ENERGY: a "Find" right before the balance takes the character to
+        // the nearest Energy vein (owner, 28/11/2026). Reading "point −90" in
+        // red with nowhere to go was a dead end.
+        // Bottom right of the column, on the "Redistribute" row: the header
+        // has no room (it sat on "Unspent").
+        let _ = x_energia;
+        if !paga {
+            let bw = estilo::medir_forte("Find Energy", 15) + 30.0 * f;
+            let b = Rect::new(esq.x + esq.w - 10.0 * f - bw, esq.y + esq.h - 38.0 * f, bw, 30.0 * f);
+            if crate::ui::botao(b, "Find Energy", true) && b.toca(Vec2::from(mouse_position())) && crate::foco::clique() {
+                self.buscar_energia = true;
+            }
+        }
 
         // A COLUNA inteira dos "+", e nao um botao so': o passo e' "gaste um
         // ponto", nao "gaste em FOR". Marcando o primeiro que podia, o foco
@@ -952,6 +969,27 @@ pub async fn previa() {
             .export_png(&format!("{saida}/ficha.png"));
         next_frame().await;
     }
+    // No Energy for the next point: the "Find" beside the balance.
+    ui.aba_proficiencias = false;
+    for _ in 0..3 {
+        crate::render3d::camera_padrao();
+        clear_background(Color::new(0.08, 0.12, 0.16, 1.0));
+        ui.desenha(
+            "Camteste",
+            16,
+            (xp16 + xp17) / 2,
+            1,
+            Some(&stats),
+            5,
+            Some(shared::item_id::PISTOLAS),
+        );
+        unsafe { get_internal_gl().flush() };
+        rt.texture
+            .get_texture_data()
+            .export_png(&format!("{saida}/ficha-sem-energia.png"));
+        next_frame().await;
+    }
+    ui.aba_proficiencias = true;
     ui.prof_selecionada = Some(2);
     crate::render3d::camera_padrao();
     clear_background(Color::new(0.08, 0.12, 0.16, 1.0));

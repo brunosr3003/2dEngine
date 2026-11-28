@@ -1681,6 +1681,10 @@ pub mod tile_id {
 /// Raio (em unidades de mundo) do "spot": o que conta como estar na mina.
 /// 6 unidades = 12 blocos, mais que a maior clareira e menos que a ilha.
 pub const COLETA_RAIO_SPOT: f32 = 6.0;
+/// The gather "type" of an Energy vein (wood is 0, ore 1..4 by colour). A
+/// `PedirSpotDeColetaDe` with it looks for the nearest vein on the WHOLE
+/// island: the character sheet's "Find" when there is no Energy.
+pub const COLETA_TIPO_ENERGIA: u8 = 5;
 
 /// Numerador do intervalo entre coletas: `intervalo = BASE / vivos`.
 ///

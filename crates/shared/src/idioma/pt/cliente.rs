@@ -2680,6 +2680,9 @@ pub const VERBETES: &[(&str, &str)] = &[
     ("{n} · Free territory", "{n} · Território livre"),
     ("Territory: {n}", "Território: {n}"),
     ("Nomad clan", "Clã nômade"),
+    // ficha_ui.rs — sem Energia, o botão leva ao veio mais próximo
+    ("Find Energy", "Buscar Energia"),
+    ("Going to the nearest Energy vein: the blue crystals give Energy.", "Indo ao veio de Energia mais próximo: os cristais azuis dão Energia."),
     // social_ui.rs — clã em abas (Membros, Missões, Banco, Loja, Bandeira, Gerenciar)
     ("Flag", "Bandeira"),
     ("Ranks: Leader (everything), Officers (invite, kick plain members, notice, quests, islet) and Members. Tap a member to see what you can do.", "Cargos: Líder (tudo), Oficiais (convidar, expulsar membros comuns, aviso, missões, ilhota) e Membros. Toque num membro pra ver o que você pode fazer."),

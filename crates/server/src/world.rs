@@ -18669,7 +18669,13 @@ impl GameWorld {
         let Some(eu) = self.pos_do_jogador(sid) else {
             return;
         };
-        let busca = if perto.is_finite() && perto.distance(eu) <= 120.0 {
+        let busca = if tipo == shared::COLETA_TIPO_ENERGIA {
+            // ENERGY: the nearest vein on the whole island, not just around
+            // here — the sheet's "Find" (owner, 28/11/2026: "when there is no
+            // energy, a find to go to the nearest energy vein").
+            self.spot_de_coleta_longe(eu, &|t| t == TIER_DA_ENERGIA)
+                .map_or(eu, |(p, _)| p)
+        } else if perto.is_finite() && perto.distance(eu) <= 120.0 {
             perto
         } else {
             eu
