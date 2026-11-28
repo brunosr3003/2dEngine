@@ -19,6 +19,9 @@ pub struct IlhaUi {
     /// Tapped the Governor (true) or the Farmer from afar: the panel opens
     /// on arrival. (which, until when)
     indo: Option<(bool, f64)>,
+    /// Where the open panel was drawn last frame: a tap there is the
+    /// panel's, not the world's (it walked the character, 28/11/2026).
+    ret: Option<Rect>,
 }
 
 /// The held islet of MY clan whose Governor or Farmer I stand by:
@@ -129,13 +132,21 @@ impl IlhaUi {
         None
     }
 
+    /// Is the tap on the open panel? (`main::ui_pega_em`)
+    pub fn pega_mouse(&self, m: Vec2) -> bool {
+        self.aberto.is_some() && self.ret.is_some_and(|r| r.contains(m))
+    }
+
     /// The open panel. Returns the upgrade asked for.
     pub fn desenha(
         &mut self,
         conta: &dyn Fn(u16) -> u64,
         ouro: u64,
     ) -> Option<PedidoNavio> {
-        let (k, gov) = self.aberto?;
+        let Some((k, gov)) = self.aberto else {
+            self.ret = None;
+            return None;
+        };
         let ilha = tr::lugar(k)?;
         let dono = crate::mar_ui::dono_da_ilhota(k)?;
         let (sw, sh) = (screen_width(), screen_height());
@@ -150,6 +161,7 @@ impl IlhaUi {
         let extra = if gov { 2.0 * linha } else { 0.0 };
         let h = 120.0 * s + linha * trilhas.len() as f32 + extra;
         let p = Rect::new((sw - w) / 2.0, (sh - h) / 2.0, w, h);
+        self.ret = Some(p);
         e::painel_destaque(p, e::OURO);
         let titulo = format!(
             "{} · {}",

@@ -4605,6 +4605,7 @@ impl Jogo {
             || self.porao.pega_mouse(m)
             || self.portal.pega_mouse(m)
             || self.estaleiro.pega_mouse(m)
+            || self.ilha_ui.pega_mouse(m)
     }
 
     /// The player's packed look as the server last sent it: what the world

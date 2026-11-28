@@ -6802,8 +6802,15 @@ impl GameWorld {
 
     pub fn pousar(&self, p: Vec2) -> Vec2 {
         // At sea "solid ground" is WATER: a body is put on the nearest
-        // navigable spot, or at an anchorage.
+        // navigable spot, or at an anchorage — unless it stands on an ISLET.
+        // A relog ashore turned the islet spot into the nearest water, and
+        // `tick_conves` then launched the ship: the player logged out on
+        // their islet and came back aboard (owner, 28/11/2026). On islet
+        // ground the body stays; `tick_conves` puts it ashore.
         if self.no_mar() {
+            if shared::mar::chao_de_ilhota(p) {
+                return p;
+            }
             return self.agua_no_mar(p);
         }
         match &self.ilha {

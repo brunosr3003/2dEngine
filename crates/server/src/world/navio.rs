@@ -4054,6 +4054,19 @@ mod testes {
         assert_eq!(trocou_para(&mut rx).as_deref(), Some(shared::mar::ZONA));
     }
 
+    /// A RELOG ASHORE stays ashore: a spot on an islet's ground is kept at
+    /// login (it used to snap to the nearest water, and the ship sailed out);
+    /// a spot at sea still goes to water.
+    #[test]
+    fn relogar_na_ilhota_fica_em_terra() {
+        let (w, _sid, _rx) = mundo(shared::mar::ZONA, &[]);
+        let ilhota = shared::mar::ilhotas()[3].centro;
+        assert!(shared::mar::chao_de_ilhota(ilhota));
+        assert_eq!(w.pousar(ilhota), ilhota, "on the islet: stays");
+        let agua = w.pousar(Vec2::new(0.0, 0.0));
+        assert!(shared::mar::navegavel(agua.x, agua.y), "at sea: water");
+    }
+
     /// THE SEA IS DOWN: login falls back to the island sailed from.
     #[test]
     fn com_o_mar_fora_do_ar_o_login_volta_pra_ilha() {
