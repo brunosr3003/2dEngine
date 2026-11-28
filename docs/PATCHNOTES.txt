@@ -48,7 +48,7 @@ Nov 20, 2026 — New ships and naval PvP
 - The clan panel is now split into pages: Members, Quests, Bank, Shop, Flag and Manage, each saying who can do what there. The Bank page shows the gold, the weekly upkeep it pays, what comes in and goes out, and every item by name.
 - Character sheet: when you lack the Energy for the next attribute point, a Find Energy button takes you to the nearest Energy vein and gathers it.
 - New in the TP shop and the wardrobe: six outfits (Ronin, Grand Admiral, Frost Warden, Ember Raider, Abyss Warlock, Jade Buccaneer), six hats (Kabuto, Top Hat, Straw Kasa, Cat Ears, Flower Crown, Demon Horns) and six weapon skins (Glacial and Dragonfire sword and shield, Jade Serpent and Wraith katana, Ruby and Bone pistols).
-- Fixed: the Governor and the Farmer of a held islet (and a fort's Governor) were invisible. They now stand at the islet's heart, and their button no longer sits on top of the chat box.
+- Fixed: the Governor and the Farmer of a held islet (and a fort's Governor) were invisible. They now stand at the islet's heart, and you open their panel by tapping them, like any other NPC.
 
 Nov 13, 2026 — Clans, PK modes and the Prime Merchant
 

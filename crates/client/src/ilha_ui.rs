@@ -16,6 +16,9 @@ use shared::territorio as tr;
 pub struct IlhaUi {
     /// Open on (islet, the Governor's panel?).
     pub aberto: Option<(u8, bool)>,
+    /// Tapped the Governor (true) or the Farmer from afar: the panel opens
+    /// on arrival. (which, until when)
+    indo: Option<(bool, f64)>,
 }
 
 /// The held islet of MY clan whose Governor or Farmer I stand by:
@@ -67,9 +70,27 @@ fn ret_da_pilula(z: &crate::hud_layout::Zonas) -> Rect {
 }
 
 impl IlhaUi {
-    /// The "Governor" / "Farmer" pill over the helm toggle, when I stand by
-    /// one of them on my clan's islet; it opens the panel. Walking away
-    /// closes an open panel.
+    /// TAPPED the Governor (`gov`) or the Farmer, like any other NPC (owner,
+    /// 28/11/2026: "better to drop the Governor button and have it open by
+    /// clicking him"). By him: the panel opens. Far: `true` — the caller
+    /// walks there and the panel opens on arrival.
+    pub fn tocou_no_npc(&mut self, w: &crate::world::World, gov: bool) -> bool {
+        match npc_perto(w) {
+            Some((k, g)) if g == gov => {
+                self.aberto = Some((k, gov));
+                self.indo = None;
+                false
+            }
+            _ => {
+                self.indo = Some((gov, get_time() + 15.0));
+                true
+            }
+        }
+    }
+
+    /// Each frame at sea or on a fort's island: opens the panel on arriving
+    /// at the tapped NPC, closes it on walking away. The only pill left is
+    /// by an ENEMY Governor (plunder / declare war).
     pub fn pilula(&mut self, z: &crate::hud_layout::Zonas, w: &crate::world::World) -> Option<PedidoNavio> {
         // By an ENEMY islet's Governor: plunder its bank (the server allows
         // it only in that islet's siege window).
@@ -97,12 +118,13 @@ impl IlhaUi {
         let Some((k, gov)) = perto else {
             return None;
         };
-        if self.aberto.is_some() {
-            return None;
-        }
-        let r = ret_da_pilula(z);
-        if crate::ui::botao(r, if gov { "Governor" } else { "Farmer" }, true) {
-            self.aberto = Some((k, gov));
+        if let Some((quem, ate)) = self.indo {
+            if get_time() > ate {
+                self.indo = None;
+            } else if quem == gov && self.aberto.is_none() {
+                self.aberto = Some((k, gov));
+                self.indo = None;
+            }
         }
         None
     }

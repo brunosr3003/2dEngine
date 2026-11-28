@@ -3699,6 +3699,25 @@ impl Jogo {
         let Some(eu) = self.world.self_pos() else {
             return;
         };
+        // TERRITORIES: the Governor and the Farmer open their panel here, by
+        // the tap, like any NPC (they had a pill button instead).
+        let papel = self
+            .world
+            .ents
+            .get(&id)
+            .filter(|e| e.meta.tag == shared::EntityTag::Npc)
+            .map(|e| shared::npc_papel_de_kind(e.meta.kind));
+        let gov = papel == Some(shared::construcao::Papel::Governador as u8);
+        if gov || papel == Some(shared::construcao::Papel::Fazendeiro as u8) {
+            if self.ilha_ui.tocou_no_npc(&self.world, gov) {
+                let destino = npc + (eu - npc).normalize_or_zero() * 2.0;
+                self.envia(ClientMessage::MoverPara {
+                    x: destino.x,
+                    z: destino.y,
+                });
+            }
+            return;
+        }
         if eu.distance(npc) <= loja::PERTO {
             self.interagir_agora(id);
         } else {
