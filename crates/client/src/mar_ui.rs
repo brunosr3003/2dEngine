@@ -41,6 +41,32 @@ pub fn lugar_na_posicao(q: ::glam::Vec2) -> Option<shared::territorio::Lugar> {
     forte_daqui().filter(|l| l.centro.distance(q) <= l.raio + 4.0)
 }
 
+/// A body of MY clan's territory: an Enemy-tagged structure (wall, gate,
+/// cannon) or defender standing on an islet or fort my clan holds. The
+/// automatic fight, the Attack button and the target cycle skip them (owner,
+/// 28/11/2026: the auto attacked its own islet's defenders and walls; the
+/// server already refuses the damage, so the swings were wasted).
+/// No wild creature lives on a held islet or by a fort, so "an enemy on my
+/// clan's ground" is one of its guards.
+pub fn do_meu_territorio(e: &crate::world::Ent) -> bool {
+    if e.meta.tag != shared::EntityTag::Enemy {
+        return false;
+    }
+    let q = ::glam::Vec2::new(e.render_pos.x, e.render_pos.y);
+    // At sea, ON the islet's ground: a sea creature swimming by its shore
+    // stays fair game.
+    if no_mar() && !shared::mar::chao_de_ilhota(q) {
+        return false;
+    }
+    let Some(l) = lugar_na_posicao(q) else {
+        return false;
+    };
+    let Some(d) = dono_da_ilhota(l.k) else {
+        return false;
+    };
+    !d.tag.is_empty() && crate::mapa::minha_tag_de_cla().as_deref() == Some(d.tag.as_str())
+}
+
 /// This main island's clan fort, if it has one.
 pub fn forte_daqui() -> Option<shared::territorio::Lugar> {
     let zona = ZONA.lock().ok()?.clone();

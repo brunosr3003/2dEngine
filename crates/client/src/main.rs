@@ -5274,7 +5274,7 @@ impl Jogo {
             .ents
             .iter()
             .filter(|(_, e)| {
-                e.meta.tag == shared::EntityTag::Enemy && e.state.hp > 0 && e.morte.is_none()
+                e.meta.tag == shared::EntityTag::Enemy && !crate::mar_ui::do_meu_territorio(e) && e.state.hp > 0 && e.morte.is_none()
             })
             .map(|(id, e)| (e.render_pos.distance(eu), *id))
             .filter(|(d, _)| *d <= RAIO_DE_MIRA)
@@ -5326,7 +5326,7 @@ impl Jogo {
             .alvo
             .and_then(|id| self.world.ents.get(&id))
             .is_some_and(|e| {
-                e.meta.tag == shared::EntityTag::Enemy && e.state.hp > 0 && e.morte.is_none()
+                e.meta.tag == shared::EntityTag::Enemy && !crate::mar_ui::do_meu_territorio(e) && e.state.hp > 0 && e.morte.is_none()
             });
         if valido {
             self.ultima_aproximacao = 0.0;
@@ -5609,7 +5609,7 @@ impl Jogo {
                     .alvo
                     .and_then(|id| self.world.ents.get(&id))
                     .is_some_and(|e| {
-                        e.meta.tag == shared::EntityTag::Enemy
+                        e.meta.tag == shared::EntityTag::Enemy && !crate::mar_ui::do_meu_territorio(e)
                             && e.state.hp > 0
                             && e.morte.is_none()
                             && q.is_some_and(|q| {
@@ -5706,7 +5706,7 @@ impl Jogo {
         const LEMBRA_S: f64 = 3.0;
         let vivo = |w: &world::World, id: shared::EntityId| {
             w.ents.get(&id).is_some_and(|e| {
-                e.meta.tag == shared::EntityTag::Enemy && e.state.hp > 0 && e.morte.is_none()
+                e.meta.tag == shared::EntityTag::Enemy && !crate::mar_ui::do_meu_territorio(e) && e.state.hp > 0 && e.morte.is_none()
             })
         };
         if !self.auto_coleta.defender {
@@ -6747,7 +6747,7 @@ impl Jogo {
             } else if no_mar
                 && !self.mar_rota.ativa()
                 && !self.world.ents.values().any(|e| {
-                    e.meta.tag == shared::EntityTag::Enemy
+                    e.meta.tag == shared::EntityTag::Enemy && !crate::mar_ui::do_meu_territorio(e)
                         && e.state.hp > 0
                         && e.morte.is_none()
                         && e.render_pos.distance(eu) < 110.0

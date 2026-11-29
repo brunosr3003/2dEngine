@@ -251,6 +251,7 @@ impl AutoCombate {
             .filter(|(id, e)| {
                 e.meta.tag == EntityTag::Enemy
                     && !shared::territorio::e_estrutura(e.meta.kind)
+                    && !crate::mar_ui::do_meu_territorio(e)
                     && e.state.hp > 0
                     && e.morte.is_none()
                     && !self.ignorados.get(id).is_some_and(|ate| *ate > agora)
@@ -297,7 +298,8 @@ impl AutoCombate {
         let valido_alvo = |id: EntityId| {
             world.ents.get(&id).is_some_and(|e| {
                 let tipo_ok = (e.meta.tag == EntityTag::Enemy
-                    && !shared::territorio::e_estrutura(e.meta.kind))
+                    && !shared::territorio::e_estrutura(e.meta.kind)
+                    && !crate::mar_ui::do_meu_territorio(e))
                     || (aceita_gente
                         && e.meta.tag == EntityTag::Player
                         && world.self_id != Some(id));
