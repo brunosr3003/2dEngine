@@ -114,6 +114,15 @@ pub enum IncomingMessage {
         sid: SessionId,
         resultado: Result<Vec<(u16, u32)>, String>,
     },
+    /// THE ISLET CHEST: a gift (`doou`) or a take, and the database's answer.
+    Bau {
+        sid: SessionId,
+        ilhota: u8,
+        item: u16,
+        qtd: u32,
+        doou: bool,
+        resultado: Result<(), String>,
+    },
     IlhaMelhorada {
         sid: SessionId,
         ilhota: u8,

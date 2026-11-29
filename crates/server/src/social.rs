@@ -66,6 +66,9 @@ pub async fn init(pool: &PgPool) -> Result<()> {
         "CREATE TABLE IF NOT EXISTS cla_banco (cla BIGINT NOT NULL REFERENCES social_clas(id) ON DELETE CASCADE, item INTEGER NOT NULL, qtd BIGINT NOT NULL, PRIMARY KEY(cla,item))",
         // One-time upload codes (the game asks, the site spends).
         "CREATE TABLE IF NOT EXISTS cla_bandeira_codigos (codigo TEXT PRIMARY KEY, cla BIGINT NOT NULL REFERENCES social_clas(id) ON DELETE CASCADE, nome TEXT NOT NULL, expira BIGINT NOT NULL)",
+        // THE ISLET'S OWNER (NULL = the leader) and THE ISLET CHEST.
+        "ALTER TABLE territorios ADD COLUMN IF NOT EXISTS dono TEXT",
+        "CREATE TABLE IF NOT EXISTS ilhota_bau (ilhota SMALLINT NOT NULL, cla BIGINT NOT NULL REFERENCES social_clas(id) ON DELETE CASCADE, item INTEGER NOT NULL, qtd BIGINT NOT NULL, PRIMARY KEY(ilhota,item))",
         // CLAN QUESTS (`shared::missoes_cla`): the ones each clan claimed.
         "CREATE TABLE IF NOT EXISTS cla_missoes (cla BIGINT NOT NULL REFERENCES social_clas(id) ON DELETE CASCADE, missao SMALLINT NOT NULL, quando BIGINT NOT NULL, PRIMARY KEY(cla,missao))",
     ] {
@@ -125,6 +128,87 @@ pub async fn somar_pontos(pool: &PgPool, cla: i64, nome: &str, pts: u32) -> Resu
     .bind(pts as i64)
     .execute(pool)
     .await?;
+    Ok(())
+}
+
+/// THE ISLET'S OWNER: the named one while still in clan `cla`, else the
+/// leader.
+async fn dono_da_ilhota(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    ilhota: u8,
+    cla: i64,
+    lider: &str,
+) -> Result<String> {
+    let dono: Option<String> = sqlx::query_scalar(
+        "SELECT t.dono FROM territorios t WHERE t.ilhota=$1 AND t.cla=$2 \
+           AND EXISTS(SELECT 1 FROM social_membros m WHERE m.nome=t.dono AND m.cla=$2)",
+    )
+    .bind(ilhota as i16)
+    .bind(cla)
+    .fetch_optional(&mut **tx)
+    .await?
+    .flatten();
+    Ok(dono.unwrap_or_else(|| lider.to_string()))
+}
+
+/// THE ISLET CHEST: `eu` gave `qtd` of `item` (already out of their bag).
+/// Anyone may give, to any held islet.
+pub async fn doar_bau(pool: &PgPool, ilhota: u8, item: u16, qtd: u32) -> Result<()> {
+    let mut tx = pool.begin().await?;
+    let cla: Option<i64> = sqlx::query_scalar("SELECT cla FROM territorios WHERE ilhota=$1")
+        .bind(ilhota as i16)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let Some(cla) = cla else {
+        bail!("This islet belongs to no clan.");
+    };
+    sqlx::query(
+        "INSERT INTO ilhota_bau(ilhota,cla,item,qtd) VALUES($1,$2,$3,$4) \
+         ON CONFLICT (ilhota,item) DO UPDATE SET qtd = ilhota_bau.qtd + EXCLUDED.qtd, cla = EXCLUDED.cla",
+    )
+    .bind(ilhota as i16)
+    .bind(cla)
+    .bind(item as i32)
+    .bind(qtd as i64)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// THE ISLET CHEST: `eu` takes `qtd` of `item` out — the clan's leader or
+/// the islet's owner, and no more than there is.
+pub async fn tirar_bau(pool: &PgPool, eu: &str, ilhota: u8, item: u16, qtd: u32) -> Result<()> {
+    let mut tx = pool.begin().await?;
+    let Some((cla, lider)) = meu_cla(&mut tx, eu).await? else {
+        bail!("You have no clan.");
+    };
+    let dono_cla: Option<i64> = sqlx::query_scalar("SELECT cla FROM territorios WHERE ilhota=$1")
+        .bind(ilhota as i16)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if dono_cla != Some(cla) {
+        bail!("Only the clan that holds this islet can open its chest.");
+    }
+    let dono = dono_da_ilhota(&mut tx, ilhota, cla, &lider).await?;
+    if eu != lider && eu != dono {
+        bail!("Only the clan leader or the islet's owner can take from the chest.");
+    }
+    let tirou = sqlx::query("UPDATE ilhota_bau SET qtd = qtd - $3 WHERE ilhota=$1 AND item=$2 AND qtd >= $3")
+        .bind(ilhota as i16)
+        .bind(item as i32)
+        .bind(qtd as i64)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    if tirou == 0 {
+        bail!("The chest does not have that much.");
+    }
+    sqlx::query("DELETE FROM ilhota_bau WHERE ilhota=$1 AND qtd <= 0")
+        .bind(ilhota as i16)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
     Ok(())
 }
 
@@ -787,6 +871,35 @@ pub async fn executar(pool: &PgPool, eu: &str, pedido: &Pedido) -> Result<()> {
             )
             .await?;
         }
+        // THE ISLET'S OWNER: the leader names a member ("" = back to the
+        // leader). The clan's islet only (a fort stays the leader's).
+        Pedido::DonoDaIlha { nome } => {
+            let id = permitido(&mut tx, eu, AcaoCla::Tag, 0).await?;
+            let nome = nome.trim();
+            let novo: Option<&str> = if nome.is_empty() || nome == eu { None } else { Some(nome) };
+            if let Some(n) = novo {
+                let membro: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM social_membros WHERE nome=$1 AND cla=$2)",
+                )
+                .bind(n)
+                .bind(id)
+                .fetch_one(&mut *tx)
+                .await?;
+                if !membro {
+                    bail!("The islet's owner must be a member of the clan.");
+                }
+            }
+            let feito = sqlx::query("UPDATE territorios SET dono=$2 WHERE cla=$1 AND ilhota < $3")
+                .bind(id)
+                .bind(novo)
+                .bind(shared::territorio::PRIMEIRO_FORTE as i16)
+                .execute(&mut *tx)
+                .await?
+                .rows_affected();
+            if feito == 0 {
+                bail!("Your clan holds no islet.");
+            }
+        }
         // CLAN QUESTS: the leader or an officer claims a finished one; its
         // gold goes into the bank (which never pays out gold), once per clan.
         Pedido::ResgatarMissaoCla { id: missao } => {
@@ -964,15 +1077,32 @@ pub async fn bandeiras(pool: &PgPool) -> Result<Vec<shared::bandeira::BandeiraDo
 
 /// TERRITORIES: every held islet, with its clan's tag and name.
 pub async fn territorios(pool: &PgPool) -> Result<Vec<shared::territorio::Dono>> {
-    let linhas: Vec<(i16, i64, String, String, Vec<i16>, i64, Option<i16>, Option<i16>, i16)> = sqlx::query_as(
-        "SELECT t.ilhota, c.id, c.tag, c.nome, t.niveis, t.escudo_ate, a.dia, a.hora, t.atrasos FROM territorios t \
+    type Linha = (i16, i64, String, String, Vec<i16>, i64, Option<i16>, Option<i16>, i16, String, String);
+    // The OWNER is resolved here: the named one while still in the clan,
+    // else the leader.
+    let linhas: Vec<Linha> = sqlx::query_as(
+        "SELECT t.ilhota, c.id, c.tag, c.nome, t.niveis, t.escudo_ate, a.dia, a.hora, t.atrasos, c.lider, \
+           CASE WHEN t.dono IS NOT NULL AND EXISTS(SELECT 1 FROM social_membros m WHERE m.nome=t.dono AND m.cla=c.id) \
+                THEN t.dono ELSE c.lider END \
+         FROM territorios t \
          JOIN social_clas c ON c.id=t.cla LEFT JOIN territorio_agenda a ON a.ilhota=t.ilhota ORDER BY t.ilhota",
     )
     .fetch_all(pool)
     .await?;
+    let baus: Vec<(i16, i32, i64)> =
+        sqlx::query_as("SELECT ilhota, item, qtd FROM ilhota_bau WHERE qtd > 0 ORDER BY ilhota, item")
+            .fetch_all(pool)
+            .await?;
     Ok(linhas
         .into_iter()
-        .map(|(i, cla_id, tag, cla, niveis, escudo_ate, dia, hora, atrasos)| shared::territorio::Dono {
+        .map(|(i, cla_id, tag, cla, niveis, escudo_ate, dia, hora, atrasos, lider, dono)| shared::territorio::Dono {
+            lider,
+            dono,
+            bau: baus
+                .iter()
+                .filter(|(k, _, _)| *k == i)
+                .map(|(_, item, q)| (*item as u16, (*q).max(0) as u64))
+                .collect(),
             atrasos: atrasos.clamp(0, 9) as u8,
             ilhota: i as u8,
             cla_id,
@@ -1045,16 +1175,21 @@ pub async fn reivindicar(pool: &PgPool, eu: &str, ilhota: u8) -> Result<shared::
         bail!(ja_tem(ilhota));
     }
     let feito = sqlx::query(
-        "INSERT INTO territorios(ilhota,cla,desde) VALUES($1,$2,extract(epoch from now())::bigint) ON CONFLICT DO NOTHING",
+        "INSERT INTO territorios(ilhota,cla,desde,dono) VALUES($1,$2,extract(epoch from now())::bigint,$3) ON CONFLICT DO NOTHING",
     )
     .bind(ilhota as i16)
     .bind(cla)
+    .bind(eu)
     .execute(&mut *tx)
     .await?
     .rows_affected();
     if feito == 0 {
         bail!("This islet already belongs to a clan.");
     }
+    sqlx::query("DELETE FROM ilhota_bau WHERE ilhota=$1")
+        .bind(ilhota as i16)
+        .execute(&mut *tx)
+        .await?;
     let (tag, nome): (String, String) =
         sqlx::query_as("SELECT tag,nome FROM social_clas WHERE id=$1")
             .bind(cla)
@@ -1070,6 +1205,9 @@ pub async fn reivindicar(pool: &PgPool, eu: &str, ilhota: u8) -> Result<shared::
         escudo_ate: 0,
         agenda: (shared::territorio::DIA_PADRAO, shared::territorio::HORA_PADRAO),
         atrasos: 0,
+        lider,
+        dono: eu.to_string(),
+        bau: Vec::new(),
     })
 }
 
@@ -1276,6 +1414,15 @@ pub async fn cobrar_manutencao(pool: &PgPool, agora: i64) -> Result<Vec<u8>> {
             dividendos(&mut tx, cla, agora).await?;
         }
         if atrasos >= 2 {
+            // The chest of a freed islet goes into the clan's bank.
+            sqlx::query(
+                "INSERT INTO cla_banco(cla,item,qtd) SELECT cla,item,qtd FROM ilhota_bau WHERE ilhota=$1 \
+                 ON CONFLICT (cla,item) DO UPDATE SET qtd = cla_banco.qtd + EXCLUDED.qtd",
+            )
+            .bind(ilhota)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query("DELETE FROM ilhota_bau WHERE ilhota=$1").bind(ilhota).execute(&mut *tx).await?;
             sqlx::query("DELETE FROM territorios WHERE ilhota=$1").bind(ilhota).execute(&mut *tx).await?;
             sqlx::query("DELETE FROM territorio_agenda WHERE ilhota=$1").bind(ilhota).execute(&mut *tx).await?;
             liberadas.push(ilhota as u8);
@@ -1323,24 +1470,31 @@ pub async fn conquistar(pool: &PgPool, eu: &str, guerra: i64, escudo_ate: i64) -
         bail!(if shared::territorio::e_forte(ilhota as u8) { ja_tem(ilhota as u8) } else { "Your clan already holds an islet: one per clan." });
     }
     let feito = sqlx::query(
-        "UPDATE territorios SET cla=$2, desde=extract(epoch from now())::bigint, escudo_ate=$3, manutencao_em=0, atrasos=0 WHERE ilhota=$1",
+        "UPDATE territorios SET cla=$2, desde=extract(epoch from now())::bigint, escudo_ate=$3, manutencao_em=0, atrasos=0, dono=$4 WHERE ilhota=$1",
     )
     .bind(ilhota)
     .bind(cla)
     .bind(escudo_ate)
+    .bind(eu)
     .execute(&mut *tx)
     .await?
     .rows_affected();
     if feito == 0 {
         bail!("The islet changed meanwhile.");
     }
+    // THE CHEST IS THE SPOILS: it stays with the islet, now the winner's.
+    sqlx::query("UPDATE ilhota_bau SET cla=$2 WHERE ilhota=$1")
+        .bind(ilhota)
+        .bind(cla)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("UPDATE territorio_guerras SET estado=1, vencedor=$2 WHERE id=$1")
         .bind(guerra)
         .bind(cla)
         .execute(&mut *tx)
         .await?;
     sqlx::query("DELETE FROM territorio_agenda WHERE ilhota=$1").bind(ilhota).execute(&mut *tx).await?;
-    let (tag, nome): (String, String) = sqlx::query_as("SELECT tag,nome FROM social_clas WHERE id=$1")
+    let (tag, nome, lider): (String, String, String) = sqlx::query_as("SELECT tag,nome,lider FROM social_clas WHERE id=$1")
         .bind(cla)
         .fetch_one(&mut *tx)
         .await?;
@@ -1358,6 +1512,10 @@ pub async fn conquistar(pool: &PgPool, eu: &str, guerra: i64, escudo_ate: i64) -
         escudo_ate,
         agenda: (shared::territorio::DIA_PADRAO, shared::territorio::HORA_PADRAO),
         atrasos: 0,
+        lider,
+        dono: eu.to_string(),
+        // The chest (the spoils) arrives with the next reload.
+        bau: Vec::new(),
     })
 }
 
@@ -1374,7 +1532,14 @@ fn niveis_de(v: &[i16]) -> [u8; shared::territorio::N_TRILHAS] {
 /// `para`. Leader or officer of the clan that holds it; the level must be
 /// exactly the next one (two upgrades at once cannot both land). The sea
 /// already took the materials and gold (and refunds on an error here).
-pub async fn melhorar_ilha(pool: &PgPool, eu: &str, ilhota: u8, trilha: usize, para: u8) -> Result<()> {
+pub async fn melhorar_ilha(
+    pool: &PgPool,
+    eu: &str,
+    ilhota: u8,
+    trilha: usize,
+    para: u8,
+    do_bau: &[(u16, u32)],
+) -> Result<()> {
     let mut tx = pool.begin().await?;
     let Some((cla, lider)) = meu_cla(&mut tx, eu).await? else {
         bail!("You have no clan.");
@@ -1384,9 +1549,30 @@ pub async fn melhorar_ilha(pool: &PgPool, eu: &str, ilhota: u8, trilha: usize, p
             .bind(eu)
             .fetch_optional(&mut *tx)
             .await?;
-    if lider != eu && cargo_meu != Some(cargo::OFICIAL as i16) {
-        bail!("Only the clan leader or an officer can upgrade the islet.");
+    let dono = dono_da_ilhota(&mut tx, ilhota, cla, &lider).await?;
+    if lider != eu && cargo_meu != Some(cargo::OFICIAL as i16) && dono != eu {
+        bail!("Only the clan leader, an officer or the islet's owner can upgrade the islet.");
     }
+    // The CHEST pays its share first (gold included).
+    for (item, q) in do_bau {
+        let tirou = sqlx::query(
+            "UPDATE ilhota_bau SET qtd = qtd - $3 WHERE ilhota=$1 AND item=$2 AND cla=$4 AND qtd >= $3",
+        )
+        .bind(ilhota as i16)
+        .bind(*item as i32)
+        .bind(*q as i64)
+        .bind(cla)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if tirou == 0 {
+            bail!("The islet chest changed meanwhile: try again.");
+        }
+    }
+    sqlx::query("DELETE FROM ilhota_bau WHERE ilhota=$1 AND qtd <= 0")
+        .bind(ilhota as i16)
+        .execute(&mut *tx)
+        .await?;
     let feito = sqlx::query(
         "UPDATE territorios SET niveis[$1] = $2 WHERE ilhota=$3 AND cla=$4 AND niveis[$1] = $5",
     )
@@ -2142,6 +2328,7 @@ mod tests {
         assert_eq!(estado(p, "Dani").await?.cartas.len(), 100);
         territorios_e_cla_nomade(p).await?;
         missoes_do_cla_no_banco(p).await?;
+        dono_e_bau_da_ilhota(p).await?;
         Ok(())
     }
 
@@ -2152,6 +2339,52 @@ mod tests {
     /// CLAN QUESTS: progress comes from the clan's real state; the leader or
     /// an officer claims a finished one, once, and its gold lands in the
     /// bank; a plain member cannot, nor can anyone claim an unfinished one.
+    /// THE ISLET'S OWNER AND CHEST: the claimer owns it; the leader names
+    /// another member (not an outsider); the owner and the leader take from
+    /// the chest, a plain member does not; the owner may upgrade, and the
+    /// chest pays its share.
+    async fn dono_e_bau_da_ilhota(p: &PgPool) -> Result<()> {
+        for n in ["Lia", "Ofi", "Memb", "Fora"] {
+            sqlx::query("INSERT INTO characters VALUES($1,1)").bind(n).execute(p).await?;
+        }
+        executar(p, "Lia", &Pedido::CriarCla { nome: "Lagoa".into(), tag: "LAG".into() }).await?;
+        for n in ["Ofi", "Memb"] {
+            executar(p, "Lia", &Pedido::ConvidarCla { nome: n.into() }).await?;
+            let c = estado(p, n).await?.convites_cla[0].id;
+            executar(p, n, &Pedido::ResponderCla { id: c, aceitar: true }).await?;
+        }
+        executar(p, "Lia", &Pedido::CargoCla { nome: "Ofi".into(), oficial: true }).await?;
+        // The officer claims: the officer owns it.
+        let d = reivindicar(p, "Ofi", 8).await?;
+        assert_eq!((d.dono.as_str(), d.lider.as_str()), ("Ofi", "Lia"));
+        let dono = |v: Vec<shared::territorio::Dono>| v.into_iter().find(|d| d.ilhota == 8).unwrap();
+        assert_eq!(dono(territorios(p).await?).dono, "Ofi");
+        // Only the leader names; an outsider cannot be owner.
+        assert!(executar(p, "Ofi", &Pedido::DonoDaIlha { nome: "Memb".into() }).await.is_err());
+        assert!(executar(p, "Lia", &Pedido::DonoDaIlha { nome: "Fora".into() }).await.is_err());
+        executar(p, "Lia", &Pedido::DonoDaIlha { nome: "Memb".into() }).await?;
+        assert_eq!(dono(territorios(p).await?).dono, "Memb");
+        // The chest: anyone gives; leader and owner take; the officer not.
+        doar_bau(p, 8, shared::item_id::GOLD, 1_000_000).await?;
+        doar_bau(p, 8, shared::item_id::GOLD, 500).await?;
+        assert_eq!(dono(territorios(p).await?).no_bau(shared::item_id::GOLD), 1_000_500);
+        assert!(tirar_bau(p, "Ofi", 8, shared::item_id::GOLD, 1).await.is_err(), "an officer is not the owner");
+        tirar_bau(p, "Memb", 8, shared::item_id::GOLD, 400).await?;
+        tirar_bau(p, "Lia", 8, shared::item_id::GOLD, 100).await?;
+        assert!(tirar_bau(p, "Lia", 8, shared::item_id::GOLD, 9_000_000).await.is_err(), "not more than there is");
+        // The owner (a plain member) may upgrade; the chest pays its share.
+        let ouro = shared::territorio::ouro_da_vila(2);
+        melhorar_ilha(p, "Memb", 8, shared::territorio::trilha::VILA, 2, &[(shared::item_id::GOLD, ouro as u32)]).await?;
+        let d = dono(territorios(p).await?);
+        assert_eq!(d.niveis[shared::territorio::trilha::VILA], 2);
+        assert_eq!(d.no_bau(shared::item_id::GOLD), 1_000_000 - ouro);
+        // Back to the leader: the owner leaves → the leader again.
+        executar(p, "Memb", &Pedido::SairCla).await?;
+        assert_eq!(dono(territorios(p).await?).dono, "Lia");
+        executar(p, "Lia", &Pedido::DissolverCla).await?;
+        Ok(())
+    }
+
     async fn missoes_do_cla_no_banco(p: &PgPool) -> Result<()> {
         for n in ["Quim", "Quel", "Qadu"] {
             sqlx::query("INSERT INTO characters VALUES($1,1)").bind(n).execute(p).await?;
@@ -2231,11 +2464,11 @@ mod tests {
         assert_eq!(estado(p, "Eva").await?.cla.unwrap().membros.len(), 11);
         // PHASE 4: upgrades — the next level only, leader or officer.
         assert_eq!(territorios(p).await?[0].niveis, shared::territorio::NIVEIS_INICIAIS);
-        melhorar_ilha(p, "Eva", 3, shared::territorio::trilha::VILA, 2).await?;
-        assert!(melhorar_ilha(p, "Eva", 3, shared::territorio::trilha::VILA, 2).await.is_err(), "not twice");
-        assert!(melhorar_ilha(p, "Eva", 3, shared::territorio::trilha::MUROS, 2).await.is_err(), "no skipping");
-        assert!(melhorar_ilha(p, "M1", 3, shared::territorio::trilha::MUROS, 1).await.is_err(), "a member cannot");
-        melhorar_ilha(p, "Eva", 3, shared::territorio::trilha::MUROS, 1).await?;
+        melhorar_ilha(p, "Eva", 3, shared::territorio::trilha::VILA, 2, &[]).await?;
+        assert!(melhorar_ilha(p, "Eva", 3, shared::territorio::trilha::VILA, 2, &[]).await.is_err(), "not twice");
+        assert!(melhorar_ilha(p, "Eva", 3, shared::territorio::trilha::MUROS, 2, &[]).await.is_err(), "no skipping");
+        assert!(melhorar_ilha(p, "M1", 3, shared::territorio::trilha::MUROS, 1, &[]).await.is_err(), "a member cannot");
+        melhorar_ilha(p, "Eva", 3, shared::territorio::trilha::MUROS, 1, &[]).await?;
         let n = territorios(p).await?[0].niveis;
         assert_eq!((n[0], n[1]), (2, 1));
         // PHASE 4.6: the CLAN BANK — the tax lands, the leader takes some out

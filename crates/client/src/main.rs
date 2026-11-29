@@ -3707,6 +3707,17 @@ impl Jogo {
             .get(&id)
             .filter(|e| e.meta.tag == shared::EntityTag::Npc)
             .map(|e| shared::npc_papel_de_kind(e.meta.kind));
+        // THE ISLET CHEST: the same tap, its own panel.
+        if papel == Some(shared::construcao::Papel::BauDaIlha as u8) {
+            if self.ilha_ui.tocou_no_bau(&self.world) {
+                let destino = npc + (eu - npc).normalize_or_zero() * 2.0;
+                self.envia(ClientMessage::MoverPara {
+                    x: destino.x,
+                    z: destino.y,
+                });
+            }
+            return;
+        }
         let gov = papel == Some(shared::construcao::Papel::Governador as u8);
         if gov || papel == Some(shared::construcao::Papel::Fazendeiro as u8) {
             if self.ilha_ui.tocou_no_npc(&self.world, gov) {
@@ -9432,7 +9443,9 @@ impl Jogo {
         let pedido_ilha = {
             let bolsa = &self.bolsa;
             let conta = |id: u16| bolsa.moeda(id);
-            self.ilha_ui.desenha(&conta, bolsa.ouro)
+            let nome = |id: u16| bolsa.nome(id);
+            let eu = self.personagem_atual.clone().unwrap_or_default();
+            self.ilha_ui.desenha(&conta, &nome, bolsa.ouro, &eu)
         };
         if let Some(pedido) = pedido_ilha {
             self.envia(ClientMessage::Navio { pedido });

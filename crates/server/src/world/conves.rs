@@ -1860,6 +1860,81 @@ mod testes {
 
     /// PHASE 4: the Governor and the Farmer stand on a held islet (and go
     /// when it is freed); upgrades are paid by the right NPC, under the cap.
+    /// THE ISLET CHEST: anyone by it gives from the bag; only the leader or
+    /// the islet's owner takes; an upgrade draws on the chest first and the
+    /// bag pays the rest.
+    #[test]
+    fn bau_da_ilha_recebe_doacao_e_paga_a_melhoria() {
+        use shared::territorio::{self as tr, trilha};
+        let (mut w, sid, _rx) = mundo();
+        w.step(shared::TICK_DT);
+        let ilha = &shared::mar::ilhotas()[0];
+        let nome = w.sessions[&sid].name.clone();
+        {
+            let s = w.sessions.get_mut(&sid).unwrap();
+            s.cla_id = 7;
+            s.cla_tag = "MAR".into();
+            s.conves = None;
+            s.em_terra = Some(EmTerra { ilhota: 0, navio: None });
+            s.gold = 0;
+            s.inventory.clear();
+        }
+        w.territorios.insert(
+            0,
+            tr::Dono {
+                ilhota: 0,
+                cla_id: 7,
+                tag: "MAR".into(),
+                cla: "Mares".into(),
+                niveis: tr::NIVEIS_INICIAIS,
+                lider: "Outro".into(),
+                dono: "Outro".into(),
+                ..Default::default()
+            },
+        );
+        w.step(shared::TICK_DT);
+        let corpo_e = w.sessions[&sid].entity.unwrap();
+        let por = |w: &mut GameWorld, p: Vec2| w.ecs.get::<&mut Position>(corpo_e).unwrap().0 = p;
+        // The village's materials and gold, in the bag; given at the chest.
+        let (mats, ouro) = tr::custo(trilha::VILA, 2);
+        {
+            let s = w.sessions.get_mut(&sid).unwrap();
+            for (item, q) in &mats {
+                s.inventory.push(shared::InventorySlot { item_id: *item, qty: *q, instance: None });
+            }
+            s.gold = ouro;
+        }
+        // Away from the chest: nothing.
+        por(&mut w, ilha.centro + Vec2::new(0.0, 15.0));
+        w.handle_navio(sid, PedidoNavio::DoarBau { item: shared::item_id::GOLD, qtd: 10 });
+        assert!(w.territorios[&0].bau.is_empty());
+        por(&mut w, tr::pos_do_bau(ilha.centro));
+        for (item, q) in &mats {
+            w.handle_navio(sid, PedidoNavio::DoarBau { item: *item, qtd: *q });
+        }
+        w.handle_navio(sid, PedidoNavio::DoarBau { item: shared::item_id::GOLD, qtd: ouro as u32 });
+        assert_eq!(w.sessions[&sid].gold, 0, "the gold went into the chest");
+        assert_eq!(w.territorios[&0].no_bau(shared::item_id::GOLD), ouro);
+        for (item, q) in &mats {
+            assert_eq!(w.territorios[&0].no_bau(*item), *q as u64);
+        }
+        // Not the leader nor the owner: cannot take.
+        w.handle_navio(sid, PedidoNavio::TirarBau { item: shared::item_id::GOLD, qtd: 1 });
+        assert_eq!(w.sessions[&sid].gold, 0);
+        // The upgrade with an empty bag: the chest pays all of it.
+        por(&mut w, tr::pos_do_governador(ilha.centro));
+        w.handle_navio(sid, PedidoNavio::MelhorarIlha { trilha: trilha::VILA as u8 });
+        assert_eq!(w.territorios[&0].niveis[trilha::VILA], 2, "paid by the chest");
+        assert!(w.territorios[&0].bau.is_empty(), "the chest spent: {:?}", w.territorios[&0].bau);
+        // Named owner: may take.
+        w.territorios.get_mut(&0).unwrap().dono = nome;
+        w.territorios.get_mut(&0).unwrap().bau = vec![(shared::item_id::GOLD, 500)];
+        por(&mut w, tr::pos_do_bau(ilha.centro));
+        w.handle_navio(sid, PedidoNavio::TirarBau { item: shared::item_id::GOLD, qtd: 200 });
+        assert_eq!(w.sessions[&sid].gold, 200);
+        assert_eq!(w.territorios[&0].no_bau(shared::item_id::GOLD), 300);
+    }
+
     #[test]
     fn governador_e_fazendeiro_melhoram_a_ilha() {
         use shared::territorio::{self as tr, trilha};

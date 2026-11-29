@@ -18,6 +18,16 @@ pub const VERBETES: &[(&str, &str)] = &[
     ("Your clan already holds a territory islet.", "Seu clã já tem uma ilhota de território."),
     ("Only the clan leader or an officer can claim an islet.", "Só o líder ou um oficial do clã pode tomar uma ilhota."),
     ("{i} now belongs to {c}.", "{i} agora pertence a {c}."),
+    // territorios.rs / social.rs — baú e dono da ilha
+    ("Not enough materials or gold for this upgrade (the islet chest pays first, your bag the rest).", "Materiais ou ouro insuficientes pra esta melhoria (o baú da ilha paga primeiro, sua bolsa o resto)."),
+    ("You do not have that much.", "Você não tem tudo isso."),
+    ("Only the clan leader or the islet's owner can take from the chest.", "Só o líder do clã ou o dono da ilha podem tirar do baú."),
+    ("Only the clan that holds this islet can open its chest.", "Só o clã dono desta ilhota pode abrir o baú."),
+    ("The chest does not have that much.", "O baú não tem tudo isso."),
+    ("The islet chest changed meanwhile: try again.", "O baú da ilha mudou nesse meio-tempo: tente de novo."),
+    ("Only the clan leader, an officer or the islet's owner can upgrade the islet.", "Só o líder do clã, um oficial ou o dono da ilha podem melhorar a ilha."),
+    ("The islet's owner must be a member of the clan.", "O dono da ilha precisa ser membro do clã."),
+    ("The islet's owner was updated.", "O dono da ilha foi atualizado."),
     // social.rs — missões do clã
     ("That clan quest does not exist.", "Essa missão do clã não existe."),
     ("The clan has not finished that quest yet.", "O clã ainda não terminou essa missão."),

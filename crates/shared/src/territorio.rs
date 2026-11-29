@@ -23,6 +23,57 @@ pub struct Dono {
     /// Phase 5: weeks of unpaid upkeep (1 weakens the defences; 2 frees the
     /// islet). Appended.
     pub atrasos: u8,
+    /// The clan's leader. Appended.
+    pub lider: String,
+    /// The islet's OWNER (owner, 28/11/2026): whoever claimed or conquered
+    /// it, or the member the leader named; the leader when that member left.
+    /// The server resolves it, so this is always someone in the clan.
+    /// Appended.
+    pub dono: String,
+    /// The ISLET CHEST: (item, amount), gold included (`item_id::GOLD`).
+    /// Appended.
+    pub bau: Vec<(u16, u64)>,
+}
+
+impl Dono {
+    /// May `nome` take things out of the islet chest? The clan leader or the
+    /// islet's owner.
+    pub fn pode_tirar_do_bau(&self, nome: &str) -> bool {
+        !nome.is_empty() && (nome == self.lider || nome == self.dono)
+    }
+
+    /// What the chest holds of `item`.
+    pub fn no_bau(&self, item: u16) -> u64 {
+        self.bau.iter().find(|(i, _)| *i == item).map_or(0, |(_, q)| *q)
+    }
+}
+
+/// What an upgrade costing `mats` + `ouro` takes from the CHEST (first) and
+/// what is left for the upgrader's bag: (from the chest, from the bag, gold
+/// from the chest, gold from the bag).
+pub fn divide_o_custo(
+    dono: &Dono,
+    mats: &[(u16, u32)],
+    ouro: u64,
+) -> (Vec<(u16, u32)>, Vec<(u16, u32)>, u64, u64) {
+    let mut do_bau = Vec::new();
+    let mut da_bolsa = Vec::new();
+    for (item, q) in mats {
+        let b = dono.no_bau(*item).min(*q as u64) as u32;
+        if b > 0 {
+            do_bau.push((*item, b));
+        }
+        if *q > b {
+            da_bolsa.push((*item, *q - b));
+        }
+    }
+    let ouro_bau = dono.no_bau(crate::item_id::GOLD).min(ouro);
+    (do_bau, da_bolsa, ouro_bau, ouro - ouro_bau)
+}
+
+/// Where the islet chest stands: by the heart, opposite the flag's side.
+pub fn pos_do_bau(centro: glam::Vec2) -> glam::Vec2 {
+    centro + glam::Vec2::new(0.0, 4.5)
 }
 
 /// A declared WAR (phase 5): who attacks which islet, and its window.

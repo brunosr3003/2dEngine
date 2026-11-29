@@ -22,6 +22,34 @@ pub struct IlhaUi {
     /// Where the open panel was drawn last frame: a tap there is the
     /// panel's, not the world's (it walked the character, 28/11/2026).
     ret: Option<Rect>,
+    /// THE ISLET CHEST's panel, open on (islet).
+    pub bau: Option<u8>,
+    /// Tapped the chest from afar: it opens on arrival (until when).
+    indo_ao_bau: Option<f64>,
+}
+
+/// By a held territory's CHEST (anyone's — anyone may donate): its index.
+fn bau_perto(w: &crate::world::World) -> Option<u8> {
+    let l = crate::mar_ui::lugar_aqui(w)?;
+    crate::mar_ui::dono_da_ilhota(l.k)?;
+    let eu = w.ents.get(&w.self_id?)?;
+    let p = ::glam::Vec2::new(eu.render_pos.x, eu.render_pos.y);
+    (p.distance(tr::pos_do_bau(l.centro)) <= tr::ALCANCE_DO_NPC).then_some(l.k)
+}
+
+/// What can be given to the chest: everything an upgrade asks for, and gold.
+fn doaveis() -> Vec<u16> {
+    let mut v = vec![shared::item_id::GOLD];
+    for t in 0..tr::N_TRILHAS {
+        for n in 1..=10 {
+            for (item, _) in tr::custo(t, n).0 {
+                if !v.contains(&item) {
+                    v.push(item);
+                }
+            }
+        }
+    }
+    v
 }
 
 /// The held islet of MY clan whose Governor or Farmer I stand by:
@@ -77,7 +105,24 @@ impl IlhaUi {
     /// 28/11/2026: "better to drop the Governor button and have it open by
     /// clicking him"). By him: the panel opens. Far: `true` — the caller
     /// walks there and the panel opens on arrival.
+    /// TAPPED the islet chest: by it, the panel opens; far, `true` (walk).
+    pub fn tocou_no_bau(&mut self, w: &crate::world::World) -> bool {
+        self.aberto = None;
+        match bau_perto(w) {
+            Some(k) => {
+                self.bau = Some(k);
+                self.indo_ao_bau = None;
+                false
+            }
+            None => {
+                self.indo_ao_bau = Some(get_time() + 15.0);
+                true
+            }
+        }
+    }
+
     pub fn tocou_no_npc(&mut self, w: &crate::world::World, gov: bool) -> bool {
+        self.bau = None;
         match npc_perto(w) {
             Some((k, g)) if g == gov => {
                 self.aberto = Some((k, gov));
@@ -114,6 +159,20 @@ impl IlhaUi {
                 return None;
             }
         }
+        // The chest: opens on arrival, closes on walking away.
+        let no_bau = bau_perto(w);
+        if let Some(ate) = self.indo_ao_bau {
+            if get_time() > ate {
+                self.indo_ao_bau = None;
+            } else if let Some(k) = no_bau {
+                self.bau = Some(k);
+                self.aberto = None;
+                self.indo_ao_bau = None;
+            }
+        }
+        if self.bau.is_some() && no_bau != self.bau {
+            self.bau = None;
+        }
         let perto = npc_perto(w);
         if self.aberto.is_some() && perto != self.aberto {
             self.aberto = None;
@@ -134,15 +193,20 @@ impl IlhaUi {
 
     /// Is the tap on the open panel? (`main::ui_pega_em`)
     pub fn pega_mouse(&self, m: Vec2) -> bool {
-        self.aberto.is_some() && self.ret.is_some_and(|r| r.contains(m))
+        (self.aberto.is_some() || self.bau.is_some()) && self.ret.is_some_and(|r| r.contains(m))
     }
 
     /// The open panel. Returns the upgrade asked for.
     pub fn desenha(
         &mut self,
         conta: &dyn Fn(u16) -> u64,
+        nome: &dyn Fn(u16) -> String,
         ouro: u64,
+        eu: &str,
     ) -> Option<PedidoNavio> {
+        if let Some(k) = self.bau {
+            return self.desenha_bau(k, conta, nome, ouro, eu);
+        }
         let Some((k, gov)) = self.aberto else {
             self.ret = None;
             return None;
@@ -171,10 +235,10 @@ impl IlhaUi {
         e::texto_forte(p.x + 20.0 * s, p.y + 34.0 * s, &titulo, 22, e::OURO);
         let vila = dono.niveis[tr::trilha::VILA];
         let sub = format!(
-            "{} islet · {} · your gold: {}",
+            "{} islet · {} · Owner: {} · the islet chest pays first, your bag the rest",
             shared::idioma::tr(tr::nome_do_porte(ilha.porte)),
             shared::idioma::tr(tr::NOMES_DA_VILA[(vila as usize).clamp(1, 4) - 1]),
-            ouro
+            dono.dono
         );
         e::texto_ajustado(&sub, p.x + 20.0 * s, p.y + 60.0 * s, p.w - 90.0 * s, 14, e::SUAVE);
         if crate::ui::botao(Rect::new(p.x + p.w - 52.0 * s, p.y + 12.0 * s, 36.0 * s, 32.0 * s), "x", true) {
@@ -215,11 +279,13 @@ impl IlhaUi {
                 continue;
             }
             let (mats, gold) = tr::custo(t, atual + 1);
-            let mut ok = ouro >= gold;
+            // The chest counts with the bag: it pays first.
+            let ouro_total = ouro + dono.no_bau(shared::item_id::GOLD);
+            let mut ok = ouro_total >= gold;
             let ic = 26.0 * s;
             let mut x = p.x + 180.0 * s;
             for (item, q) in &mats {
-                let tem = conta(*item);
+                let tem = conta(*item) + dono.no_bau(*item);
                 ok &= tem >= *q as u64;
                 crate::icones::icone(*item, Rect::new(x, y + 12.0 * s, ic, ic), None, None);
                 e::texto(
@@ -236,7 +302,7 @@ impl IlhaUi {
                 y + 30.0 * s,
                 &format!("{gold} gold"),
                 12,
-                if ouro >= gold { e::VERDE } else { e::VERMELHO },
+                if ouro_total >= gold { e::VERDE } else { e::VERMELHO },
             );
             if crate::ui::botao(br, "Upgrade", ok) && br.toca(Vec2::from(mouse_position())) {
                 pedido = Some(PedidoNavio::MelhorarIlha { trilha: t as u8 });
@@ -289,6 +355,104 @@ impl IlhaUi {
                 if crate::ui::botao(r, rotulo, ouro >= *qtd as u64) && r.toca(m) {
                     pedido = Some(PedidoNavio::DepositarOuro { qtd: *qtd });
                 }
+            }
+        }
+        pedido
+    }
+
+    /// THE ISLET CHEST's panel: what it holds (the leader or the islet's
+    /// owner takes), and what I can give from my bag (anyone).
+    fn desenha_bau(
+        &mut self,
+        k: u8,
+        conta: &dyn Fn(u16) -> u64,
+        nome: &dyn Fn(u16) -> String,
+        ouro: u64,
+        eu: &str,
+    ) -> Option<PedidoNavio> {
+        let ilha = tr::lugar(k)?;
+        let dono = crate::mar_ui::dono_da_ilhota(k)?;
+        let (sw, sh) = (screen_width(), screen_height());
+        let s = (sh.min(sw) / 800.0).clamp(0.75, 1.5);
+        let w = (900.0 * s).min(sw - 24.0);
+        let h = (560.0 * s).min(sh - 24.0);
+        let p = Rect::new((sw - w) / 2.0, (sh - h) / 2.0, w, h);
+        self.ret = Some(p);
+        e::painel_destaque(p, e::OURO);
+        let titulo = format!("{} · {}", shared::idioma::tr("Islet Chest"), ilha.nome);
+        e::texto_forte(p.x + 20.0 * s, p.y + 34.0 * s, &titulo, 22, e::OURO);
+        let pode = dono.pode_tirar_do_bau(eu);
+        let sub = format!(
+            "Owner: {} · Leader: {}. Anyone can donate; only they take out. Upgrades use the chest first.",
+            dono.dono, dono.lider
+        );
+        e::texto_ajustado(&sub, p.x + 20.0 * s, p.y + 60.0 * s, p.w - 90.0 * s, 13, e::SUAVE);
+        if crate::ui::botao(Rect::new(p.x + p.w - 52.0 * s, p.y + 12.0 * s, 36.0 * s, 32.0 * s), "x", true) {
+            self.bau = None;
+            return None;
+        }
+        let m = Vec2::from(mouse_position());
+        let mut pedido = None;
+        let col_w = (p.w - 60.0 * s) / 2.0;
+        let rh = 40.0 * s;
+        let topo = p.y + 100.0 * s;
+        let ic = 28.0 * s;
+        let mil = |v: u64| crate::bolsa::milhar(v);
+        // ── left: in the chest ──
+        let xa = p.x + 20.0 * s;
+        e::texto_forte(xa, topo - 8.0 * s, "In the chest", 16, e::TEXTO);
+        if dono.bau.is_empty() {
+            e::texto_ajustado("Empty. Donate from your bag on the right.", xa, topo + 24.0 * s, col_w, 13, e::SUAVE);
+        }
+        let cabem = ((p.y + p.h - topo - 20.0 * s) / rh).floor().max(1.0) as usize;
+        for (n, (item, q)) in dono.bau.iter().take(cabem).enumerate() {
+            let y = topo + n as f32 * rh;
+            crate::icones::icone(*item, Rect::new(xa, y + 4.0 * s, ic, ic), None, None);
+            let rotulo = if *item == shared::item_id::GOLD { shared::idioma::tr("Gold").into_owned() } else { nome(*item) };
+            e::texto_ajustado(&rotulo, xa + ic + 8.0 * s, y + 24.0 * s, col_w * 0.45, 14, e::TEXTO);
+            e::texto(xa + col_w * 0.55, y + 24.0 * s, &mil(*q), 14, e::OURO);
+            if pode {
+                let b = Rect::new(xa + col_w - 84.0 * s, y + 4.0 * s, 84.0 * s, 32.0 * s);
+                let leva = (*q).min(if *item == shared::item_id::GOLD { 10_000_000 } else { 10_000 }) as u32;
+                if crate::ui::botao(b, "Take", true) && b.toca(m) {
+                    pedido = Some(PedidoNavio::TirarBau { item: *item, qtd: leva });
+                }
+            }
+        }
+        // ── right: donate from my bag ──
+        let xb = p.x + 40.0 * s + col_w;
+        e::texto_forte(xb, topo - 8.0 * s, "Donate from your bag", 16, e::TEXTO);
+        let meus: Vec<(u16, u64)> = doaveis()
+            .into_iter()
+            .map(|i| (i, if i == shared::item_id::GOLD { ouro } else { conta(i) }))
+            .filter(|(_, q)| *q > 0)
+            .collect();
+        if meus.is_empty() {
+            e::texto_ajustado(
+                "Nothing an upgrade uses in your bag (wood, steel, darksteel, copper, planks or gold).",
+                xb,
+                topo + 24.0 * s,
+                col_w,
+                13,
+                e::SUAVE,
+            );
+        }
+        for (n, (item, tem)) in meus.iter().take(cabem).enumerate() {
+            let y = topo + n as f32 * rh;
+            crate::icones::icone(*item, Rect::new(xb, y + 4.0 * s, ic, ic), None, None);
+            let rotulo = if *item == shared::item_id::GOLD { shared::idioma::tr("Gold").into_owned() } else { nome(*item) };
+            e::texto_ajustado(&rotulo, xb + ic + 8.0 * s, y + 24.0 * s, col_w * 0.40, 14, e::TEXTO);
+            e::texto(xb + col_w * 0.48, y + 24.0 * s, &mil(*tem), 14, e::SUAVE);
+            let passo = if *item == shared::item_id::GOLD { 100_000 } else { 100 };
+            let b1 = Rect::new(xb + col_w - 176.0 * s, y + 4.0 * s, 84.0 * s, 32.0 * s);
+            let b2 = Rect::new(xb + col_w - 86.0 * s, y + 4.0 * s, 84.0 * s, 32.0 * s);
+            let um = (*tem).min(passo) as u32;
+            let rot1 = if *item == shared::item_id::GOLD { "+100k" } else { "+100" };
+            if crate::ui::botao(b1, rot1, true) && b1.toca(m) {
+                pedido = Some(PedidoNavio::DoarBau { item: *item, qtd: um });
+            }
+            if crate::ui::botao(b2, "All", true) && b2.toca(m) {
+                pedido = Some(PedidoNavio::DoarBau { item: *item, qtd: (*tem).min(u32::MAX as u64) as u32 });
             }
         }
         pedido

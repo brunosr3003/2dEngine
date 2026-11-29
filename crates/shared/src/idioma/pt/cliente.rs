@@ -2683,6 +2683,18 @@ pub const VERBETES: &[(&str, &str)] = &[
     // ficha_ui.rs — sem Energia, o botão leva ao veio mais próximo
     ("Find Energy", "Buscar Energia"),
     ("Going to the nearest Energy vein: the blue crystals give Energy.", "Indo ao veio de Energia mais próximo: os cristais azuis dão Energia."),
+    // ilha_ui.rs / social_ui.rs — baú e dono da ilha
+    ("Islet Chest", "Baú da Ilha"),
+    ("Owner: {} · Leader: {}. Anyone can donate; only they take out. Upgrades use the chest first.", "Dono: {} · Líder: {}. Qualquer um pode doar; só eles tiram. As melhorias usam o baú primeiro."),
+    ("In the chest", "No baú"),
+    ("Empty. Donate from your bag on the right.", "Vazio. Doe da sua bolsa, à direita."),
+    ("Donate from your bag", "Doar da sua bolsa"),
+    ("Nothing an upgrade uses in your bag (wood, steel, darksteel, copper, planks or gold).", "Nada que uma melhoria use na sua bolsa (madeira, aço, darksteel, cobre, pranchas ou ouro)."),
+    ("{} islet · {} · Owner: {} · the islet chest pays first, your bag the rest", "Ilhota {} · {} · Dono: {} · o baú da ilha paga primeiro, sua bolsa o resto"),
+    ("Islet owner", "Dono da ilha"),
+    ("Not owner", "Tirar dono"),
+    ("Make {n} the owner of the clan's islet? They will take from its chest and upgrade it.", "Tornar {n} dono da ilhota do clã? Ele vai poder tirar do baú e melhorar a ilha."),
+    ("Ranks: Leader (everything), Officers (invite, kick plain members, notice, quests, islet) and Members. The islet's owner (whoever claimed it, or named by the leader) upgrades it and takes from its chest. Tap a member to see what you can do.", "Cargos: Líder (tudo), Oficiais (convidar, expulsar membros comuns, aviso, missões, ilhota) e Membros. O dono da ilha (quem conquistou, ou quem o líder nomeou) melhora a ilha e tira do baú dela. Toque num membro pra ver o que você pode fazer."),
     // social_ui.rs — clã em abas (Membros, Missões, Banco, Loja, Bandeira, Gerenciar)
     ("Flag", "Bandeira"),
     ("Ranks: Leader (everything), Officers (invite, kick plain members, notice, quests, islet) and Members. Tap a member to see what you can do.", "Cargos: Líder (tudo), Oficiais (convidar, expulsar membros comuns, aviso, missões, ilhota) e Membros. Toque num membro pra ver o que você pode fazer."),

@@ -1785,6 +1785,12 @@ pub enum PedidoNavio {
     /// TERRITORIES (the islet as a base): from anywhere, to my clan's islet,
     /// ashore by its Governor (free, a cooldown). Appended.
     IrParaIlhaDoCla,
+    /// THE ISLET CHEST: by it, give `qtd` of `item` (gold is
+    /// `item_id::GOLD`) from my bag. Anyone may. Appended.
+    DoarBau { item: u16, qtd: u32 },
+    /// THE ISLET CHEST: take `qtd` of `item` into my bag — the clan leader
+    /// or the islet's owner. Appended.
+    TirarBau { item: u16, qtd: u32 },
 }
 
 /// The ship's state, for the Captain's buttons and the hull bar.

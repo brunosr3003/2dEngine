@@ -131,7 +131,7 @@ impl ClaAba {
     /// Who can do what on this page — the question every page raised.
     pub fn quem_pode(self) -> &'static str {
         match self {
-            ClaAba::Membros => "Ranks: Leader (everything), Officers (invite, kick plain members, notice, quests, islet) and Members. Tap a member to see what you can do.",
+            ClaAba::Membros => "Ranks: Leader (everything), Officers (invite, kick plain members, notice, quests, islet) and Members. The islet's owner (whoever claimed it, or named by the leader) upgrades it and takes from its chest. Tap a member to see what you can do.",
             ClaAba::Missoes => "Goals for the whole clan. The leader or an officer claims a finished one; its gold goes into the clan bank.",
             ClaAba::Banco => "Everyone sees the bank. Only the leader takes items out (they arrive by mail). Gold never leaves: it pays the islet.",
             ClaAba::Loja => "Each member spends their OWN clan points here, while the clan holds an islet.",
@@ -1743,11 +1743,22 @@ impl Social {
             e::texto_ajustado(classe, x2, cy + 15.0 * k, 130.0 * k, 12, e::SUAVE);
             // Where / last seen.
             let x3 = x2 + 140.0 * k;
-            let acoes = if sel {
+            let mut acoes = if sel {
                 acoes_do_membro(meu, mb, eu)
             } else {
                 Vec::new()
             };
+            // THE ISLET'S OWNER: only the leader names one, and only while
+            // the clan holds an islet.
+            if sel && meu == social::cargo::LIDER {
+                if let Some(d) = c.territorio.and_then(crate::mar_ui::dono_da_ilhota) {
+                    if d.dono == mb.nome && mb.nome != eu {
+                        acoes.push(AcaoMembro::TirarDono);
+                    } else if mb.nome != eu {
+                        acoes.push(AcaoMembro::DonoDaIlha);
+                    }
+                }
+            }
             let fim = r.x + r.w - acoes.len() as f32 * (bw + 6.0) - 8.0;
             e::texto_ajustado(
                 &onde_esta(mb, agora),
@@ -1793,6 +1804,11 @@ impl Social {
             AcaoMembro::Expulsar => {
                 self.confirmar(format!("Kick {n} from the clan?"), Pedido::ExpulsarCla { nome: n })
             }
+            AcaoMembro::DonoDaIlha => self.confirmar(
+                format!("Make {n} the owner of the clan's islet? They will take from its chest and upgrade it."),
+                Pedido::DonoDaIlha { nome: n },
+            ),
+            AcaoMembro::TirarDono => self.enviar(Pedido::DonoDaIlha { nome: String::new() }, s),
         }
     }
 
@@ -2107,6 +2123,10 @@ enum AcaoMembro {
     Rebaixar,
     Lider,
     Expulsar,
+    /// THE ISLET'S OWNER: the leader names this member.
+    DonoDaIlha,
+    /// ...or gives it back to the leader (on the current owner's row).
+    TirarDono,
 }
 
 impl AcaoMembro {
@@ -2117,6 +2137,8 @@ impl AcaoMembro {
             Self::Rebaixar => "Demote",
             Self::Lider => "Leader",
             Self::Expulsar => "Kick",
+            Self::DonoDaIlha => "Islet owner",
+            Self::TirarDono => "Not owner",
         }
     }
 }

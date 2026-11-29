@@ -549,12 +549,15 @@ impl GameWorld {
             let mut es = Vec::new();
             // A main-island fort has its Governor only: its income is the
             // island's tax, not plots of its own.
-            let papeis = [
+            // The CHEST stands with them on islets and forts alike.
+            let mut papeis = vec![
                 (Papel::Governador, shared::territorio::pos_do_governador(ilha.centro)),
-                (Papel::Fazendeiro, shared::territorio::pos_do_fazendeiro(ilha.centro)),
+                (Papel::BauDaIlha, shared::territorio::pos_do_bau(ilha.centro)),
             ];
-            let n = if shared::territorio::e_forte(k) { 1 } else { 2 };
-            for (papel, pos) in papeis.into_iter().take(n) {
+            if !shared::territorio::e_forte(k) {
+                papeis.push((Papel::Fazendeiro, shared::territorio::pos_do_fazendeiro(ilha.centro)));
+            }
+            for (papel, pos) in papeis {
                 let eid = self.alloc_entity_id();
                 // Facing out from the heart.
                 let olha = (pos - ilha.centro).normalize_or_zero();
@@ -576,6 +579,124 @@ impl GameWorld {
                 )));
             }
             self.npcs_das_ilhotas.insert(k, es);
+        }
+    }
+
+    /// Am I by the chest of the territory I stand on? (its index)
+    fn bau_perto(&self, sid: SessionId) -> Option<u8> {
+        let s = self.sessions.get(&sid)?;
+        let k = self.lugar_da_sessao(s)?;
+        let ilha = shared::territorio::lugar(k)?;
+        let p = s.entity.and_then(|e| self.ecs.get::<&Position>(e).ok().map(|p| p.0))?;
+        (self.territorios.contains_key(&k)
+            && p.distance(shared::territorio::pos_do_bau(ilha.centro)) <= shared::territorio::ALCANCE_DO_NPC + 1.0)
+            .then_some(k)
+    }
+
+    /// THE ISLET CHEST: give from my bag (`PedidoNavio::DoarBau`). Anyone.
+    pub(crate) fn doar_bau(&mut self, sid: SessionId, item: u16, qtd: u32) {
+        let Some(k) = self.bau_perto(sid) else {
+            return;
+        };
+        let qtd = qtd.min(1_000_000_000);
+        if qtd == 0 {
+            return;
+        }
+        let ouro = item == shared::item_id::GOLD;
+        let Some(s) = self.sessions.get_mut(&sid) else {
+            return;
+        };
+        let tem = if ouro { s.gold } else { crate::craft::tem(&s.inventory, item) as u64 };
+        if tem < qtd as u64 {
+            self.avisa_missao(sid, "You do not have that much.".into());
+            return;
+        }
+        if ouro {
+            s.gold -= qtd as u64;
+        } else {
+            crate::craft::consumir(&mut s.inventory, item, qtd);
+            s.inventory_dirty = true;
+        }
+        self.save_pending = true;
+        let Some(ctx) = self.auth_ctx.clone() else {
+            self.on_bau(sid, k, item, qtd, true, Ok(()));
+            return;
+        };
+        tokio::spawn(async move {
+            let r = crate::social::doar_bau(&ctx.pool, k, item, qtd).await.map_err(|e| e.to_string());
+            let _ = ctx.tx.send(IncomingMessage::Bau { sid, ilhota: k, item, qtd, doou: true, resultado: r });
+        });
+    }
+
+    /// THE ISLET CHEST: take into my bag (`PedidoNavio::TirarBau`) — the
+    /// database checks the leader or the islet's owner.
+    pub(crate) fn tirar_bau(&mut self, sid: SessionId, item: u16, qtd: u32) {
+        let Some(k) = self.bau_perto(sid) else {
+            return;
+        };
+        let nome = self.nome_de(sid);
+        let pode = self.territorios.get(&k).is_some_and(|d| d.pode_tirar_do_bau(&nome));
+        if !pode {
+            self.avisa_missao(sid, "Only the clan leader or the islet's owner can take from the chest.".into());
+            return;
+        }
+        let qtd = (qtd as u64).min(self.territorios.get(&k).map_or(0, |d| d.no_bau(item))) as u32;
+        if qtd == 0 {
+            return;
+        }
+        let Some(ctx) = self.auth_ctx.clone() else {
+            self.on_bau(sid, k, item, qtd, false, Ok(()));
+            return;
+        };
+        tokio::spawn(async move {
+            let r = crate::social::tirar_bau(&ctx.pool, &nome, k, item, qtd).await.map_err(|e| e.to_string());
+            let _ = ctx.tx.send(IncomingMessage::Bau { sid, ilhota: k, item, qtd, doou: false, resultado: r });
+        });
+    }
+
+    /// The database's answer for the chest: the copy follows (and everyone at
+    /// sea sees it); a refused gift goes back to the bag; a take arrives.
+    pub fn on_bau(&mut self, sid: SessionId, ilhota: u8, item: u16, qtd: u32, doou: bool, resultado: Result<(), String>) {
+        let ouro = item == shared::item_id::GOLD;
+        match resultado {
+            Ok(()) => {
+                if let Some(d) = self.territorios.get_mut(&ilhota) {
+                    match d.bau.iter_mut().find(|(i, _)| *i == item) {
+                        Some(e) if doou => e.1 += qtd as u64,
+                        Some(e) => e.1 = e.1.saturating_sub(qtd as u64),
+                        None if doou => d.bau.push((item, qtd as u64)),
+                        None => {}
+                    }
+                    d.bau.retain(|(_, q)| *q > 0);
+                    d.bau.sort_unstable();
+                }
+                if !doou {
+                    if let Some(s) = self.sessions.get_mut(&sid) {
+                        if ouro {
+                            s.gold += qtd as u64;
+                        } else {
+                            crate::world::add_to_inventory(&mut s.inventory, item, qtd, None);
+                            s.inventory_dirty = true;
+                        }
+                    }
+                    self.save_pending = true;
+                }
+                self.avisar_territorios();
+            }
+            Err(e) => {
+                if doou {
+                    if let Some(s) = self.sessions.get_mut(&sid) {
+                        if ouro {
+                            s.gold += qtd as u64;
+                        } else {
+                            crate::world::add_to_inventory(&mut s.inventory, item, qtd, None);
+                            s.inventory_dirty = true;
+                        }
+                    }
+                    self.save_pending = true;
+                }
+                self.avisa_missao(sid, e);
+            }
         }
     }
 
@@ -625,30 +746,48 @@ impl GameWorld {
             return;
         }
         let (mats, ouro) = tr::custo(t, para);
-        let falta = s.gold < ouro
-            || mats
+        // THE ISLET CHEST PAYS FIRST; the upgrader's bag covers the rest.
+        let (do_bau, da_bolsa, ouro_bau, ouro_bolsa) = tr::divide_o_custo(&dono, &mats, ouro);
+        let falta = s.gold < ouro_bolsa
+            || da_bolsa
                 .iter()
                 .any(|(item, q)| crate::craft::tem(&s.inventory, *item) < *q);
         if falta {
-            self.avisa_missao(sid, "Not enough materials or gold for this upgrade.".into());
+            self.avisa_missao(
+                sid,
+                "Not enough materials or gold for this upgrade (the islet chest pays first, your bag the rest).".into(),
+            );
             return;
         }
         let s = self.sessions.get_mut(&sid).unwrap();
-        s.gold -= ouro;
-        for (item, q) in &mats {
+        s.gold -= ouro_bolsa;
+        for (item, q) in &da_bolsa {
             crate::craft::consumir(&mut s.inventory, *item, *q);
         }
         s.inventory_dirty = true;
         self.save_pending = true;
         let nome = self.nome_de(sid);
-        let pago = (mats, ouro);
+        let mut do_bau = do_bau;
+        if ouro_bau > 0 {
+            do_bau.push((shared::item_id::GOLD, ouro_bau as u32));
+        }
+        // Taken from the chest at once in the copy; the reload corrects it.
+        if let Some(d) = self.territorios.get_mut(&k) {
+            for (item, q) in &do_bau {
+                if let Some(e) = d.bau.iter_mut().find(|(i, _)| i == item) {
+                    e.1 = e.1.saturating_sub(*q as u64);
+                }
+            }
+            d.bau.retain(|(_, q)| *q > 0);
+        }
+        let pago = (da_bolsa, ouro_bolsa);
         let Some(ctx) = self.auth_ctx.clone() else {
             // No database (tests).
             self.on_ilha_melhorada(sid, k, t, para, pago, Ok(()));
             return;
         };
         tokio::spawn(async move {
-            let resultado = crate::social::melhorar_ilha(&ctx.pool, &nome, k, t, para)
+            let resultado = crate::social::melhorar_ilha(&ctx.pool, &nome, k, t, para, &do_bau)
                 .await
                 .map_err(|e| e.to_string());
             let _ = ctx.tx.send(IncomingMessage::IlhaMelhorada {

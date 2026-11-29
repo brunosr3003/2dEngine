@@ -383,6 +383,10 @@ pub enum Papel {
     Governador,
     /// TERRITORIES: a held islet's FARMER: upgrades its resources. Appended.
     Fazendeiro,
+    /// TERRITORIES: the ISLET CHEST at the heart (owner, 28/11/2026): anyone
+    /// donates, the clan leader or the islet's owner takes out, and the
+    /// upgrades draw on it first. Not a person: drawn as a chest. Appended.
+    BauDaIlha,
 }
 
 impl Papel {
@@ -459,6 +463,7 @@ impl Papel {
             Prime => "Prime Merchant",
             Governador => "Governor",
             Fazendeiro => "Farmer",
+            BauDaIlha => "Islet Chest",
         }
     }
 }

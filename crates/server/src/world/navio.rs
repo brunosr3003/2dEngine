@@ -209,6 +209,8 @@ impl GameWorld {
             PedidoNavio::VoltarAoNavio => self.voltar_do_desembarque(sid),
             PedidoNavio::ReivindicarIlhota => self.reivindicar_ilhota(sid),
             PedidoNavio::MelhorarIlha { trilha } => self.melhorar_ilha(sid, trilha),
+            PedidoNavio::DoarBau { item, qtd } => self.doar_bau(sid, item, qtd),
+            PedidoNavio::TirarBau { item, qtd } => self.tirar_bau(sid, item, qtd),
             PedidoNavio::SaquearBanco => self.saquear_banco_da_ilha(sid),
             PedidoNavio::DeclararGuerra => self.declarar_guerra_aqui(sid),
             PedidoNavio::AgendarGuerra { dia, hora } => self.agendar_guerra_aqui(sid, dia, hora),

@@ -122,6 +122,11 @@ pub enum Pedido {
     ResgatarMissaoCla {
         id: u8,
     },
+    /// THE ISLET'S OWNER: the leader names member `nome` owner of the clan's
+    /// islet ("" = back to the leader). Appended.
+    DonoDaIlha {
+        nome: String,
+    },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

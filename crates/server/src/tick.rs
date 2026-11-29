@@ -164,6 +164,9 @@ pub async fn run_world_loop(
                     world.on_ilha_melhorada(sid, ilhota, trilha, para, pago, resultado)
                 }
                 Ok(IncomingMessage::Saque { sid, resultado }) => world.on_saque(sid, resultado),
+                Ok(IncomingMessage::Bau { sid, ilhota, item, qtd, doou, resultado }) => {
+                    world.on_bau(sid, ilhota, item, qtd, doou, resultado)
+                }
                 Ok(IncomingMessage::Guerras(v)) => world.on_guerras(v),
                 Ok(IncomingMessage::Deposito { sid, qtd, resultado }) => world.on_deposito(sid, qtd, resultado),
                 Ok(IncomingMessage::RespostaDeGuerra { sid, resultado }) => {
@@ -226,6 +229,9 @@ pub async fn run_world_loop(
                     world.on_ilha_melhorada(sid, ilhota, trilha, para, pago, resultado)
                 }
                 Ok(IncomingMessage::Saque { sid, resultado }) => world.on_saque(sid, resultado),
+                Ok(IncomingMessage::Bau { sid, ilhota, item, qtd, doou, resultado }) => {
+                    world.on_bau(sid, ilhota, item, qtd, doou, resultado)
+                }
                 Ok(IncomingMessage::Guerras(v)) => world.on_guerras(v),
                 Ok(IncomingMessage::Deposito { sid, qtd, resultado }) => world.on_deposito(sid, qtd, resultado),
                 Ok(IncomingMessage::RespostaDeGuerra { sid, resultado }) => {

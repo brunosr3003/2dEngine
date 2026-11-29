@@ -88,6 +88,12 @@ impl GameWorld {
             } else {
                 crate::social::executar(&pool, &nome, &pedido).await
             };
+            // A new islet owner shows at once (the sea reloads every 30 s).
+            if matches!(pedido, Pedido::DonoDaIlha { .. }) && resultado.is_ok() {
+                if let Ok(v) = crate::social::territorios(&pool).await {
+                    let _ = tx.send(IncomingMessage::Territorios(v));
+                }
+            }
             if !matches!(pedido, Pedido::Estado) || resultado.is_err() {
                 let (ok, texto) = match resultado {
                     Ok(()) => (
@@ -100,6 +106,7 @@ impl GameWorld {
                                 Pedido::AdicionarListaNegra { .. } => "Added to your blacklist.",
                                 Pedido::RemoverListaNegra { .. } => "Removed from your blacklist.",
                                 Pedido::DenunciarBandeira { .. } => "Flag reported. Thank you: the Tempest team will review it.",
+                                Pedido::DonoDaIlha { .. } => "The islet's owner was updated.",
                                 _ => "Updated.",
                             }
                             .to_string()

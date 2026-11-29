@@ -2147,6 +2147,11 @@ pub fn draw_entities_com_sombras(
                 desenha_bau_de_cor(p, Some(cor));
                 continue;
             }
+            // THE ISLET CHEST: the gold-banded chest, at the heart.
+            if shared::npc_papel_de_kind(e.meta.kind) == shared::construcao::Papel::BauDaIlha as u8 {
+                desenha_bau(p);
+                continue;
+            }
             let nome = rig_do_npc(shared::npc_papel_de_kind(e.meta.kind), e.meta.id.0 as u64);
             if let Some(corpo) = vox.rig(nome) {
                 let veste = Vestimenta::nua(corpo);

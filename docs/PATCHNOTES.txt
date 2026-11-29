@@ -50,6 +50,8 @@ Nov 20, 2026 — New ships and naval PvP
 - New in the TP shop and the wardrobe: six outfits (Ronin, Grand Admiral, Frost Warden, Ember Raider, Abyss Warlock, Jade Buccaneer), six hats (Kabuto, Top Hat, Straw Kasa, Cat Ears, Flower Crown, Demon Horns) and six weapon skins (Glacial and Dragonfire sword and shield, Jade Serpent and Wraith katana, Ruby and Bone pistols).
 - Fixed: the Governor and the Farmer of a held islet (and a fort's Governor) were invisible. They now stand at the islet's heart, and you open their panel by tapping them, like any other NPC. Tapping inside their panel no longer walks your character.
 - Fixed: logging out ashore on an islet brought you back aboard your ship; you now log back in where you were.
+- New: the Islet Chest, at the heart of every held islet. Anyone can donate materials and gold; only the clan leader or the islet's owner can take them out, and upgrades draw on the chest first (your bag pays the rest).
+- New: the islet's owner. Whoever claims or conquers an islet owns it, and the leader can name another member in Clan › Members. The owner can upgrade the islet and take from its chest; without one, the leader owns it.
 
 Nov 13, 2026 — Clans, PK modes and the Prime Merchant
 
