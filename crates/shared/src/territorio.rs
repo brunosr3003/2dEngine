@@ -581,6 +581,23 @@ pub fn nivel_dos_defensores(faixa: u32, vila: u8, n: u8) -> u32 {
     (faixa + 5 * vila as u32 + 3 * n as u32).min(150)
 }
 
+/// THE GARRISON of a FREE islet or fort (owner, 29/11/2026: "a ilha sem
+/// dono já vem populada com um npc dono dela, uma barreira de entrada"): it
+/// guards like a village with defence level `GUARNICAO_DEFESA`, attacks only
+/// whoever strikes it (the invader rule) and must be wiped out before the
+/// claim can start. (count, level).
+pub const GUARNICAO_DEFESA: u8 = 2;
+pub fn guarnicao(porte: u8, faixa: u32) -> (usize, u32) {
+    (
+        quantos_defensores(porte, GUARNICAO_DEFESA),
+        nivel_dos_defensores(faixa, 1, GUARNICAO_DEFESA),
+    )
+}
+
+/// A fallen garrison soldier comes back after this, seconds: long enough to
+/// clear the whole garrison and then hold the ring for the claim.
+pub const GUARNICAO_VOLTA_S: f32 = 600.0;
+
 /// Where defender `i` of `total` keeps watch: a ring inside the walls.
 pub fn pos_do_defensor(centro: glam::Vec2, porte: u8, i: usize, total: usize) -> glam::Vec2 {
     let a = 0.3 + i as f32 / total.max(1) as f32 * std::f32::consts::TAU;

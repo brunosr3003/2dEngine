@@ -1,5 +1,7 @@
 Nov 20, 2026 — New ships and naval PvP
 
+- Unclaimed islets and forts now have a garrison: warriors, archers and a mage camp there and only fight whoever attacks them. Defeat the whole garrison before you can claim the islet; fallen soldiers return after 10 minutes.
+- Islets now grow with their village level: tents and campfires at Camp, wooden houses, a well and a watchtower at Village, stone houses, towers and a keep at Fort, and a castle at Fortress.
 - Fixed: other players no longer vanish when you walk right up to them; only a leftover copy of your own character, left behind after sailing back to an island, is hidden.
 - Choose from nine ship designs across three sizes and three roles, then improve your ship from T1 to T4 and spend points on speed, hull, cannons and turning.
 - Tier upgrades no longer need a second copy of the same ship: pay gold and the ship's building materials (more for each tier) at the Shipyard's Upgrade tab.

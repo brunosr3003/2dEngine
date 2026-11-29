@@ -1703,6 +1703,13 @@ mod testes {
             s.em_terra = Some(EmTerra { ilhota: 0, navio: None });
         }
         w.ecs.get::<&mut Position>(corpo_e).unwrap().0 = ilha.centro;
+        // The free islet's garrison must fall first.
+        w.manter_defensores();
+        assert!(w.pode_reivindicar(sid).is_err(), "the garrison stands");
+        let soldados: Vec<_> = w.defensores[&0].iter().filter_map(|v| v.corpo.map(|c| c.0)).collect();
+        for e in soldados {
+            w.ecs.get::<&mut EnemyTag>(e).unwrap().dead = true;
+        }
         assert_eq!(w.pode_reivindicar(sid), Ok(0));
         w.ecs.get::<&mut Position>(corpo_e).unwrap().0 = ilha.centro + Vec2::X * 20.0;
         assert!(w.pode_reivindicar(sid).is_err(), "away from the heart");
@@ -1826,6 +1833,16 @@ mod testes {
             s.cla_tag = "MAR".into();
         }
         por(&mut w, sid, ilha.centro);
+        // A free islet has its GARRISON: no claim while it stands.
+        w.manter_defensores();
+        assert!(w.guarnicao_viva(0));
+        assert_eq!(w.pode_reivindicar(sid), Err("Defeat the islet's garrison first."));
+        w.handle_navio(sid, PedidoNavio::ReivindicarIlhota);
+        assert!(!w.tomadas.contains_key(&0), "refused while the garrison stands");
+        for v in &w.defensores[&0] {
+            w.ecs.get::<&mut EnemyTag>(v.corpo.unwrap().0).unwrap().dead = true;
+        }
+        assert!(!w.guarnicao_viva(0));
         w.handle_navio(sid, PedidoNavio::ReivindicarIlhota);
         assert!(w.tomadas.contains_key(&0), "the claim starts");
         assert!(w.territorios.is_empty(), "not yet");
@@ -2106,10 +2123,35 @@ mod testes {
         w.sim_time_s += 61.0;
         w.manter_defensores();
         assert!(w.defensores[&k][0].corpo.is_some_and(|(e, _)| e != guarda));
-        // Freed: they go.
+        // Freed: the clan's guards give way to the islet's GARRISON, which
+        // also hunts only whoever strikes it, and whose fallen take
+        // `GUARNICAO_VOLTA_S` to come back.
         w.territorios.clear();
+        w.invasores.clear();
         w.manter_defensores();
-        assert!(w.defensores.is_empty());
+        let (n, nivel_g) = tr::guarnicao(ilha.porte, ilha.nivel.0);
+        let vagas = &w.defensores[&k];
+        assert_eq!(vagas.iter().filter(|v| v.corpo.is_some()).count(), n);
+        assert!(vagas.iter().all(|v| v.corpo.is_some_and(|(_, nv)| nv == nivel_g)));
+        assert!(w.guarnicao_viva(k));
+        let (soldado, _) = vagas[0].corpo.unwrap();
+        w.sessions.get_mut(&sid).unwrap().cla_id = 9;
+        let pos_s = w.ecs.get::<&Position>(soldado).unwrap().0;
+        w.ecs.get::<&mut Position>(corpo_e).unwrap().0 = pos_s + Vec2::X * 2.5;
+        anda(&mut w, sid, Vec2::ZERO, 2.0);
+        assert_eq!(w.ecs.get::<&EnemyTag>(soldado).unwrap().ai_target, None, "the garrison leaves passers-by alone");
+        let soldado_id = w.ecs.get::<&NetId>(soldado).unwrap().0;
+        w.marcar_invasor(eu, soldado, soldado_id);
+        anda(&mut w, sid, Vec2::ZERO, 1.0);
+        assert_eq!(w.ecs.get::<&EnemyTag>(soldado).unwrap().ai_target, Some(eu), "it hits back");
+        w.ecs.get::<&mut EnemyTag>(soldado).unwrap().dead = true;
+        w.manter_defensores();
+        w.sim_time_s += 61.0;
+        w.manter_defensores();
+        assert!(w.defensores[&k][0].corpo.is_none(), "a minute is not enough for the garrison");
+        w.sim_time_s += tr::GUARNICAO_VOLTA_S;
+        w.manter_defensores();
+        assert!(w.defensores[&k][0].corpo.is_some());
     }
 
     /// PHASE 4.5: an islet's standing cannons fire at an enemy ship in

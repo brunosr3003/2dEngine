@@ -184,6 +184,7 @@ mod transito;
 mod troca_ui;
 mod ui;
 mod vegetacao;
+mod vila_ilhota;
 mod viagem_ui;
 mod vox;
 mod world;
@@ -959,6 +960,11 @@ async fn main() {
     #[cfg(debug_assertions)]
     if std::env::var("MMO_PREVIA_MAPA").is_ok() {
         mapa::previa().await;
+        return;
+    }
+    #[cfg(debug_assertions)]
+    if std::env::var("MMO_PREVIA_VILA").is_ok() {
+        vila_ilhota::previa_vila().await;
         return;
     }
     #[cfg(debug_assertions)]
