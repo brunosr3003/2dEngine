@@ -3881,6 +3881,250 @@ pub fn caixa(c: Vec3, meia: Vec3, yaw: f32, cor: Color) {
 /// TERRITORIES 4.3: a wall segment, the gate or a cannon (`territorio::
 /// KIND_*`) at `p` on its islet, looking its level (wood, stone, dark
 /// stone) and its damage (darker when hurt, rubble at 0).
+thread_local! {
+    /// The castle wall's segments, built once: (territory, segment, look
+    /// tier, gate, broken).
+    static MURALHAS: RefCell<std::collections::HashMap<(u8, u8, u8, bool, bool), Mesh>> =
+        RefCell::new(std::collections::HashMap::new());
+}
+
+/// The look of a wall level: 0 palisade (1-3), 1 stone (4-7), 2 dark stone.
+fn tier_do_muro(nivel: u8) -> u8 {
+    match nivel {
+        0..=3 => 0,
+        4..=7 => 1,
+        _ => 2,
+    }
+}
+
+/// Preview of the castle wall (`MMO_PREVIA_MURALHA=1`, PNGs in
+/// `MMO_PREVIA_SAIDA`): a medium islet's whole ring, palisade, stone and
+/// dark stone, with its gate, and a stone ring with breaches and a broken
+/// gate — from afar and close.
+#[cfg(debug_assertions)]
+pub async fn previa_muralha() {
+    let saida = std::env::var("MMO_PREVIA_SAIDA").unwrap_or_else(|_| "/tmp/tempest-muralha".into());
+    std::fs::create_dir_all(&saida).unwrap();
+    let rt = render_target_ex(1280, 800, RenderTargetParams { depth: true, sample_count: 1 });
+    let l = shared::territorio::lugar(3).expect("islet 3");
+    let r = shared::territorio::raio_da_muralha(l.porte);
+    let portao = shared::territorio::segmento_do_portao(l.fase);
+    let c = vec3(l.centro.x, 0.0, l.centro.y);
+    let fora = ::glam::Vec2::from_angle(shared::territorio::angulo_do_segmento(portao));
+    let f3 = vec3(fora.x, 0.0, fora.y);
+    for (nome, nivel, brechas) in [("madeira", 2u8, false), ("pedra", 5, false), ("escura", 9, false), ("brechas", 5, true)] {
+        for (vista, de) in [("longe", c + f3 * (r + 34.0) + vec3(0.0, 30.0, 0.0)), ("perto", c + f3 * (r + 11.0) + vec3(4.0, 6.0, 4.0))] {
+            for _ in 0..3 {
+                set_camera(&Camera3D {
+                    position: de,
+                    target: if vista == "perto" { c + f3 * r + vec3(0.0, 2.0, 0.0) } else { c },
+                    up: Vec3::Y,
+                    fovy: 0.9,
+                    projection: Projection::Perspective,
+                    render_target: Some(rt.clone()),
+                    ..Default::default()
+                });
+                clear_background(Color::new(0.55, 0.72, 0.86, 1.0));
+                draw_plane(c, vec2(r + 40.0, r + 40.0), None, Color::new(0.38, 0.6, 0.3, 1.0));
+                for seg in 0..shared::territorio::SEGMENTOS_DA_MURALHA {
+                    let quebrado = brechas && (seg % 4 == 1 || seg == portao);
+                    muralha_de_castelo(&l, seg, 0.0, nivel, seg == portao, quebrado);
+                }
+                set_default_camera();
+                rt.texture.get_texture_data().export_png(&format!("{saida}/muralha-{nome}-{vista}.png"));
+                next_frame().await;
+            }
+        }
+    }
+}
+
+/// One wall segment (or the gate), drawn at the ground height `chao`.
+fn muralha_de_castelo(l: &shared::territorio::Lugar, seg: usize, chao: f32, nivel: u8, portao: bool, quebrado: bool) {
+    let chave = (l.k, seg as u8, tier_do_muro(nivel), portao, quebrado);
+    MURALHAS.with(|m| {
+        let mut m = m.borrow_mut();
+        let malha_pronta = m.entry(chave).or_insert_with(|| {
+            let md = modelo_da_muralha(l, seg, chave.2, portao, quebrado);
+            Mesh {
+                vertices: md.verts,
+                indices: md.idx,
+                texture: None,
+            }
+        });
+        // Voxel cells are the map's blocks (`BLOCO`): `malha` writes them at
+        // `VOX`, so the scale brings them to the world grid.
+        let modelo = Mat4::from_translation(vec3(0.0, chao, 0.0)) * Mat4::from_scale(Vec3::splat(BLOCO / VOX));
+        crate::gpu_estatica::desenha_voxel(malha_pronta, modelo, [0.0; 4], Default::default());
+    });
+}
+
+/// THE CASTLE WALL's model for segment `seg` of territory `l`, in WORLD
+/// cells of `BLOCO` (so it sits on the map's grid): the ring rasterised in
+/// blocks, merlons on its outer half, a square tower where each segment
+/// starts, and on the gate segment a gatehouse — two taller towers, a plank
+/// door under an arch (an open gap when broken). Palisade, stone or dark
+/// stone by level; rubble when the segment is broken.
+fn modelo_da_muralha(l: &shared::territorio::Lugar, seg: usize, tier: u8, portao: bool, quebrado: bool) -> Modelo {
+    use shared::territorio as tr;
+    let c = ::glam::Vec2::new(l.centro.x, l.centro.y);
+    let r = tr::raio_da_muralha(l.porte);
+    let n = tr::SEGMENTOS_DA_MURALHA as f32;
+    let passo = std::f32::consts::TAU / n;
+    let meio = tr::angulo_do_segmento(seg);
+    let (a0, a1) = (meio - passo / 2.0, meio + passo / 2.0);
+    let esp = tr::MEIA_ESPESSURA_DO_MURO;
+    // Heights in cells of BLOCO (0.5 u).
+    let alto: i32 = match tier {
+        0 => 6,
+        1 => 8,
+        _ => 9,
+    };
+    let (corpo, friso, topo) = match tier {
+        0 => (Material::Tronco, Material::Terra, Material::Terra),
+        1 => (Material::Calcada, Material::Rocha, Material::Calcada),
+        _ => (Material::CalcadaEscura, Material::RochaEscura, Material::CalcadaEscura),
+    };
+    let cel = |v: f32| (v / BLOCO).floor() as i32;
+    // The volume: the arc's box, plus room for the towers.
+    let mut mn = [i32::MAX, i32::MAX];
+    let mut mx = [i32::MIN, i32::MIN];
+    for k in 0..=24 {
+        let a = a0 - 0.15 + (a1 - a0 + 0.3) * k as f32 / 24.0;
+        for rr in [r - esp - 4.0, r + esp + 4.0] {
+            let p = c + ::glam::Vec2::from_angle(a) * rr;
+            mn = [mn[0].min(cel(p.x)), mn[1].min(cel(p.y))];
+            mx = [mx[0].max(cel(p.x)), mx[1].max(cel(p.y))];
+        }
+    }
+    let mut v = Volume::novo([mn[0] - 2, -2, mn[1] - 2], [mx[0] - mn[0] + 5, alto + 10, mx[1] - mn[1] + 5]);
+    // The world point of a cell's centre.
+    let centro_da = |x: i32, z: i32| ::glam::Vec2::new((x as f32 + 0.5) * BLOCO, (z as f32 + 0.5) * BLOCO);
+    // A square tower of half side `meia` (u) round `pc`, `h` cells tall,
+    // merlons on its rim.
+    let torre = |v: &mut Volume, pc: ::glam::Vec2, meia: f32, h: i32| {
+        let (x0, x1) = (cel(pc.x - meia), cel(pc.x + meia));
+        let (z0, z1) = (cel(pc.y - meia), cel(pc.y + meia));
+        for x in x0..=x1 {
+            for z in z0..=z1 {
+                let borda = x == x0 || x == x1 || z == z0 || z == z1;
+                for y in -2..h {
+                    let m = if y == 0 || y == h - 1 { friso } else { corpo };
+                    v.poe(x, y, z, m);
+                }
+                if borda && (x + z) % 2 == 0 {
+                    v.poe(x, h, z, topo);
+                    if tier > 0 {
+                        v.poe(x, h + 1, z, topo);
+                    }
+                }
+            }
+        }
+    };
+    let dentro_da_torre = |p: ::glam::Vec2, pc: ::glam::Vec2, meia: f32| {
+        (p.x - pc.x).abs() <= meia + BLOCO * 0.5 && (p.y - pc.y).abs() <= meia + BLOCO * 0.5
+    };
+    let meia_torre = if tier == 0 { 1.25 } else { 1.5 };
+    let torre_ini = c + ::glam::Vec2::from_angle(a0) * r;
+    let torre_fim = c + ::glam::Vec2::from_angle(a1) * r;
+    // The corner towers at the gate's two ends would crowd its own pair.
+    let do_portao = tr::segmento_do_portao(l.fase);
+    let n_seg = tr::SEGMENTOS_DA_MURALHA;
+    let tem_torre_ini = seg != do_portao && seg != (do_portao + 1) % n_seg;
+    let tem_torre_fim = seg != do_portao && (seg + 1) % n_seg != do_portao;
+    // The gatehouse: the opening (arc length, u) and its two towers.
+    let abertura = 2.0;
+    let torres_do_portao: Vec<::glam::Vec2> = if portao {
+        [-1.0f32, 1.0]
+            .iter()
+            .map(|s| c + ::glam::Vec2::from_angle(meio + s * (abertura + meia_torre + 0.5) / r) * r)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let semente = |x: i32, z: i32| ((x.wrapping_mul(73_856_093)) ^ (z.wrapping_mul(19_349_663))).unsigned_abs();
+    for x in mn[0]..=mx[0] {
+        for z in mn[1]..=mx[1] {
+            let p = centro_da(x, z);
+            let d = p.distance(c);
+            if (d - r).abs() > esp {
+                continue;
+            }
+            if tr::segmento_em(c, p) != seg {
+                continue;
+            }
+            // The neighbour's tower (at my end) is theirs; mine is drawn whole below.
+            if (tem_torre_fim && dentro_da_torre(p, torre_fim, meia_torre))
+                || (tem_torre_ini && dentro_da_torre(p, torre_ini, meia_torre))
+            {
+                continue;
+            }
+            if torres_do_portao.iter().any(|t| dentro_da_torre(p, *t, meia_torre)) {
+                continue;
+            }
+            if quebrado && !portao {
+                // RUBBLE: a low, broken line.
+                let h = (semente(x, z) % 3) as i32;
+                for y in -2..h {
+                    v.poe(x, y, z, if y < 0 { friso } else { corpo });
+                }
+                continue;
+            }
+            // Arc position (u) from the middle, for merlons and the gate.
+            let ang = (p - c).y.atan2((p - c).x);
+            let mut da = ang - meio;
+            while da > std::f32::consts::PI {
+                da -= std::f32::consts::TAU;
+            }
+            while da < -std::f32::consts::PI {
+                da += std::f32::consts::TAU;
+            }
+            let s = da * r;
+            if portao && s.abs() <= abertura {
+                // The arch over the opening (always), the door under it.
+                for y in (alto - 2)..alto {
+                    v.poe(x, y, z, friso);
+                }
+                if !quebrado {
+                    let porta = if (x + z) % 2 == 0 { Material::Tronco } else { Material::Terra };
+                    for y in -2..(alto - 2) {
+                        v.poe(x, y, z, porta);
+                    }
+                }
+                continue;
+            }
+            for y in -2..alto {
+                let m = if y == 0 { friso } else { corpo };
+                v.poe(x, y, z, m);
+            }
+            // THE CROWN, on the outer EDGE only (a block whose outward
+            // neighbour leaves the ring): two blocks up, two down along the
+            // grid. Picking by arc length gave a fence of slats on the
+            // diagonal stretches.
+            let borda_de_fora = {
+                let fora = (p - c).normalize_or_zero();
+                let viz = p + fora * BLOCO;
+                viz.distance(c) - r > esp
+            };
+            let merlao = (x + z).rem_euclid(4) < 2;
+            if borda_de_fora && merlao {
+                v.poe(x, alto, z, topo);
+                if tier > 0 {
+                    v.poe(x, alto + 1, z, topo);
+                }
+            }
+        }
+    }
+    // My tower, where the segment starts; the gate's two.
+    let alto_torre = alto + if tier == 0 { 2 } else { 4 };
+    if tem_torre_ini && (!quebrado || portao) {
+        torre(&mut v, torre_ini, meia_torre, alto_torre);
+    }
+    for t in &torres_do_portao {
+        torre(&mut v, *t, meia_torre, alto_torre + 1);
+    }
+    malha(&v)
+}
+
 pub fn estrutura(kind: u16, p: Vec3, hp: u32, hp_max: u32) {
     use shared::territorio as tr;
     let q = ::glam::Vec2::new(p.x, p.z);
@@ -3891,57 +4135,18 @@ pub fn estrutura(kind: u16, p: Vec3, hp: u32, hp_max: u32) {
     let niveis = crate::mar_ui::dono_da_ilhota(ilha.k).map_or(tr::NIVEIS_INICIAIS, |d| d.niveis);
     let radial = (q - ilha.centro).normalize_or_zero();
     let ang_radial = radial.y.atan2(radial.x);
-    let ang_tang = ang_radial + std::f32::consts::FRAC_PI_2;
     let frac = if hp_max == 0 { 1.0 } else { hp as f32 / hp_max as f32 };
     let dano = 0.55 + 0.45 * frac;
     let base = p;
     match kind {
         tr::KIND_MURO | tr::KIND_PORTAO => {
             let nivel = if kind == tr::KIND_MURO { niveis[tr::trilha::MUROS] } else { niveis[tr::trilha::PORTOES] };
-            let (alto, cor) = match nivel {
-                0..=3 => (2.6, Color::new(0.47, 0.32, 0.18, 1.0)),
-                4..=7 => (3.4, Color::new(0.58, 0.56, 0.52, 1.0)),
-                _ => (4.2, Color::new(0.34, 0.33, 0.36, 1.0)),
-            };
-            let cor = Color::new(cor.r * dano, cor.g * dano, cor.b * dano, 1.0);
-            let meio = std::f32::consts::PI * tr::raio_da_muralha(ilha.porte) / tr::SEGMENTOS_DA_MURALHA as f32 * 1.06;
-            if kind == tr::KIND_MURO {
-                if hp == 0 {
-                    // A breach: rubble.
-                    caixa(base + vec3(0.0, 0.25, 0.0), vec3(meio * 0.9, 0.25, tr::MEIA_ESPESSURA_DO_MURO * 1.3), ang_tang, cor);
-                    return;
-                }
-                caixa(base + vec3(0.0, alto / 2.0, 0.0), vec3(meio, alto / 2.0, tr::MEIA_ESPESSURA_DO_MURO), ang_tang, cor);
-                // Crown: wooden spikes, or stone merlons.
-                let tangente = vec3(ang_tang.cos(), 0.0, ang_tang.sin());
-                let n = 5;
-                for i in 0..n {
-                    let x = (i as f32 + 0.5) / n as f32 * 2.0 - 1.0;
-                    let topo = base + tangente * (x * meio) + vec3(0.0, alto + 0.25, 0.0);
-                    let m = if nivel <= 3 { vec3(0.18, 0.3, 0.18) } else { vec3(meio / n as f32 * 0.45, 0.3, tr::MEIA_ESPESSURA_DO_MURO) };
-                    caixa(topo, m, ang_tang, cor);
-                }
-            } else {
-                // Gate: two pillars and the door between (gone when broken).
-                let tangente = vec3(ang_tang.cos(), 0.0, ang_tang.sin());
-                let pilar = Color::new(cor.r * 0.85, cor.g * 0.85, cor.b * 0.85, 1.0);
-                for lado in [-1.0, 1.0] {
-                    caixa(
-                        base + tangente * (lado * (meio - 0.5)) + vec3(0.0, (alto + 1.0) / 2.0, 0.0),
-                        vec3(0.5, (alto + 1.0) / 2.0, tr::MEIA_ESPESSURA_DO_MURO * 1.2),
-                        ang_tang,
-                        pilar,
-                    );
-                }
-                if hp > 0 {
-                    let porta = if nivel <= 3 {
-                        Color::new(0.36 * dano, 0.22 * dano, 0.12 * dano, 1.0)
-                    } else {
-                        Color::new(0.28 * dano, 0.28 * dano, 0.3 * dano, 1.0)
-                    };
-                    caixa(base + vec3(0.0, alto * 0.45, 0.0), vec3(meio - 1.0, alto * 0.45, 0.3), ang_tang, porta);
-                }
-            }
+            // THE CASTLE WALL (owner, 28/11/2026: "the wall looks awful; it
+            // has to follow the rest of the game — square, on the map's
+            // pixels, prettier, like a little castle"): built in blocks on
+            // the map's own grid, cached per segment.
+            let seg = tr::segmento_em(ilha.centro, q);
+            muralha_de_castelo(&ilha, seg, base.y, nivel, kind == tr::KIND_PORTAO, hp == 0);
         }
         tr::KIND_CANHAO => {
             let cor = Color::new(0.3 * dano, 0.3 * dano, 0.32 * dano, 1.0);

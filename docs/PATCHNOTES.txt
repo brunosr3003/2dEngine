@@ -53,6 +53,7 @@ Nov 20, 2026 — New ships and naval PvP
 - New: the Islet Chest, at the heart of every held islet. Anyone can donate materials and gold; only the clan leader or the islet's owner can take them out, and upgrades draw on the chest first (your bag pays the rest).
 - New: the islet's owner. Whoever claims or conquers an islet owns it, and the leader can name another member in Clan › Members. The owner can upgrade the islet and take from its chest; without one, the leader owns it.
 - Fixed: the automatic fight, the Attack button and target switching no longer pick your own islet's defenders, walls, gates or cannons.
+- Islet walls rebuilt as a little castle on the map's own block grid: square towers at every corner, merlons on the outer edge, a gatehouse with two towers and a plank door. Wooden palisade, stone, then dark stone as they level up; a broken stretch falls to rubble.
 
 Nov 13, 2026 — Clans, PK modes and the Prime Merchant
 

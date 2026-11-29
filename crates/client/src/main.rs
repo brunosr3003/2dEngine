@@ -962,6 +962,11 @@ async fn main() {
         return;
     }
     #[cfg(debug_assertions)]
+    if std::env::var("MMO_PREVIA_MURALHA").is_ok() {
+        mar_cena::previa_muralha().await;
+        return;
+    }
+    #[cfg(debug_assertions)]
     if std::env::var("MMO_PREVIA_MENU_MISSOES").is_ok() {
         menu_missoes::previa_menu().await;
         return;
