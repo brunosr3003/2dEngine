@@ -2380,9 +2380,9 @@ mod testes {
             w.tick_tomadas(shared::TICK_DT);
         }
         assert_eq!(w.territorios.get(&f.k).map(|d| d.cla_id), Some(7), "the fort is the clan's");
-        // The island runs it: the Governor alone stands there.
+        // The island runs it: the Governor and the chest (no Farmer).
         w.step(shared::TICK_DT);
-        assert_eq!(w.npcs_das_ilhotas.get(&f.k).map(|v| v.len()), Some(1));
+        assert_eq!(w.npcs_das_ilhotas.get(&f.k).map(|v| v.len()), Some(2));
         assert!(!w.npcs_das_ilhotas.contains_key(&3), "the sea islet is not this process's");
         // One fort per clan: holding another one, this one is refused.
         let mut outro = w.territorios.remove(&f.k).unwrap();
