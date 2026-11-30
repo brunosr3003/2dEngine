@@ -100,7 +100,7 @@ vende contam zero. `valor_de_centavos` não aparece mais no cliente.
 |---|---|---|---|---|
 | `bonus_porao_inicial` | `porao_inicial` | 1 → 1 | 0,99 `oferta_099` | 400 TP + 10.000 ouro + 10.000 Energia + 10.000 Darksteel |
 | `bonus_morte_arma` | `morte` | 10 → 6 | 1,99 `oferta_199` (**novo**) | 400 TP + 20.000 ouro + a ARMA ATUAL dele em AZUL no nível dele |
-| `bonus_morte_conjunto` | `morte` | 20 → 11 | 4,99 `oferta_499` | 400 TP + 30.000 ouro + conjunto AZUL (arma, secundária, armadura, brinco, amuleto, bracelete, cinto) |
+| `bonus_morte_conjunto` | `morte` | 20 → 11 | 5,00 `oferta_500` (**novo**, 30/11/2026; criar na Play Console antes de subir) | 400 TP + 30.000 ouro + conjunto AZUL (arma, secundária, armadura, brinco, amuleto, bracelete, cinto) |
 | `bonus_nivel_20` | nível | 20 → 11 (aparece no 21) | 1,99 `oferta_199` (**novo**) | 400 TP + 15.000 ouro + 1 pergaminho de montaria |
 | `bonus_nivel_50` | nível | 50 → 30 | 4,99 `oferta_499` | 400 TP + 20.000 Energia + 1 pergaminho de pet + 2 de chave + 5.000 Darksteel |
 | `bonus_nivel_70` | nível | 70 → 42 | 9,99 `oferta_999` (**novo**) | 400 TP + 50.000 Energia + 2 pergaminhos de montaria + 3 de chave + 20.000 Darksteel |

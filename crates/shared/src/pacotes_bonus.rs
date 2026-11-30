@@ -326,8 +326,9 @@ pub const PACOTES_BONUS: &[PacoteBonus] = &[
         titulo_pt: "Conjunto Azul Completo",
         gatilho: Some(Gatilho::Morte),
         nivel_exibido: 20,
-        produto_play: "oferta_499",
-        preco_centavos: 499,
+        // R$ 5,00 / US$ 5.00 (owner, 30/11/2026), a Play product of its own.
+        produto_play: "oferta_500",
+        preco_centavos: 500,
         valor_de_centavos: 7990,
         tp_bonus: 0,
         ouro: 30_000,

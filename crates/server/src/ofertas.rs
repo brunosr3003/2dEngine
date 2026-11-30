@@ -124,6 +124,14 @@ pub async fn criar_tabelas(central: &PgPool) -> Result<()> {
         .execute(central)
         .await?;
     }
+    // The Full Blue Set went from 4.99 to 5.00 (owner, 30/11/2026): only a row
+    // still at the old price and product moves; one edited by hand stays.
+    sqlx::query(
+        "UPDATE ofertas_relampago SET produto_play='oferta_500', preco_centavos=500
+         WHERE id='bonus_morte_conjunto' AND produto_play='oferta_499' AND preco_centavos=499",
+    )
+    .execute(central)
+    .await?;
     // Starting catalogue. ON CONFLICT DO NOTHING: once the row exists the
     // database is the truth — a deploy never overwrites what the owner edited.
     for &(id, titulo, titulo_pt, nivel, produto, preco, valor_de, energia, itens) in
