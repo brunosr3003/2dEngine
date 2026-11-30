@@ -702,6 +702,14 @@ pub fn tesouro_no_conves(eq: &shared::Equipment) -> Option<shared::items::Tesour
     nv::dados(eq.navio_inst.as_ref(), id).conves
 }
 
+/// The sea tutorial action of story step `quest`, if it is one.
+pub fn passo_do_mar(quest: u16) -> Option<u16> {
+    let d = shared::quests::quest_by_id(quest)?;
+    (d.obj_kind == shared::quests::objective_kind::TUTORIAL
+        && shared::quests::tutorial::do_mar(d.obj_target))
+    .then_some(d.obj_target)
+}
+
 /// What makes you a target at sea (the sea HUD's badge tooltips). The
 /// carrier reads "You carry treasure — anyone can attack you"; the trail
 /// and the Pirate's Code read "Marked"; inside lawless waters, the warning.
@@ -727,7 +735,7 @@ pub fn botao_abrir_tesouro(
     if no_mar() {
         return false;
     }
-    let Some(t) = tesouro_no_conves(eq) else {
+    let Some(t) = tesouro_no_conves(eq).filter(|t| !shared::frete::e_frete(t)) else {
         return false;
     };
     let rotulo = format!(

@@ -58,6 +58,8 @@ Nov 20, 2026 — New ships and naval PvP
 - New story steps on the Glacier teach what was hidden: Salvage (you get a spare grey piece to salvage from your bag), the daily board, and rebirth.
 - Dailies: the small contracts now pay their potions only; the boss of the day and the dungeon contracts pay the XP (the dungeon ones more than before).
 - Character sheet: new About rebirth button, at any level. Rebirth keeps all your gear, gold, pets and mounts, and no piece has a level to wear.
+- Freight: load cargo at the Harbour Captain (Shipyard › Freight) and deliver it to another island by sea. It pays a lot of gold and XP, farther islands pay more, six a day. While it is on your deck any player at sea may attack you and take it, and the Island Portal refuses a loaded ship.
+- The story now teaches the sea on the Glacier: setting sail, drifting chests, sinking sea creatures, going ashore on an islet and your first freight, all well paid.
 
 Nov 13, 2026 — Clans, PK modes and the Prime Merchant
 

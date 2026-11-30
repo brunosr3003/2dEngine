@@ -310,6 +310,11 @@ pub fn xp_do_abate(base: u64, nivel: u32) -> u64 {
 /// rewards measured in kills.
 const BASE_TIPICA: u64 = 70;
 
+/// XP from `nivel` to the next on the default curve.
+pub fn custo_do_nivel(nivel: u32) -> u64 {
+    custo(nivel)
+}
+
 fn custo(nivel: u32) -> u64 {
     let m = DEFAULT_XP_MULTIPLIER;
     xp_for_level_with_mult(nivel + 1, m).saturating_sub(xp_for_level_with_mult(nivel, m))

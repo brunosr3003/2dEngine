@@ -76,6 +76,8 @@ pub fn sucessor_do_removido(id: u16) -> Option<u16> {
 /// outros (ver `id_do_passo`, que anda pela POSICAO na lista).
 pub const PRIMEIRO_ID_TUTORIAL: u16 = 790;
 pub const ULTIMO_ID_TUTORIAL: u16 = 809;
+/// The sea's tutorial steps (30/11/2026), past the full 790-809 range.
+pub const IDS_DO_MAR: std::ops::RangeInclusive<u16> = 935..=949;
 /// Trava de nivel antes do barco pra Geleira. Entrou depois da numeracao
 /// seguida e usa um id livre da faixa de tutorial: renumerar a historia
 /// moveria o progresso salvo de quem ja' joga.
@@ -689,6 +691,15 @@ pub const PASSOS: &[QuestDef] = &[
     viajar(719, "Bound for the Glacier", "The Glacier's lighthouse still shines, but only just. Step into the Island Portal in the town square to travel to the Glacier.", 1, 400, 1_500),
     // ═════════════ II · O Farol Congelado (Geleira, 15–30) ═════════════
     falar(720, "Bone-cracking cold", "You've arrived on the Glacier through the Island Portal. Go down to the port and talk to the Harbour Captain.", Papel::Estaleiro, 200, 1_200, item_id::GREATER_HEAL, 2),
+    // THE SEA, taught in the story (owner, 30/11/2026): sailing, the sea's
+    // chests and creatures, the islets and FREIGHT — the best-paid trip in
+    // the game, and the one that makes you a target.
+    tutorial(935, "Your own sails", "The Sloop is yours. Talk to the Harbour Captain, open the Shipyard and tap Set Sail: the open sea is between every island.", tut::ZARPAR, 600, 5_000, 0, 0),
+    tutorial(936, "Flotsam", "Chests drift along the sea routes: Darksteel, Wreck Planks and copper for whoever gets there first. Sail up to one and open it.", tut::BAU_DO_MAR, 800, 6_000, 0, 0),
+    tutorial(937, "Cannon fire", "Sea creatures hunt the routes. Select one and tap COMBAT: the ship steers around it and fires its cannons on its own. Sink one.", tut::CACA_DO_MAR, 800, 7_000, 0, 0),
+    tutorial(938, "Land ho", "Islets with a flag rise from the dangerous waters. Beach your ship on one and tap Go ashore: clans claim them, and anyone can gather there.", tut::DESEMBARQUE, 800, 6_000, 0, 0),
+    tutorial(939, "Paying cargo", "Back at a dock, open the Shipyard › Freight and load a freight. It pays gold and a big slice of XP on delivery, but while it is on your deck ANY player at sea may attack you, and sinking you takes it.", tut::FRETE_PEGAR, 600, 5_000, 0, 0),
+    tutorial(940, "Deliver by sea", "Freight only travels by sea: the Island Portal refuses a loaded ship. Sail to its island and dock there. If someone takes it, the Captain loads you another.", tut::FRETE_ENTREGAR, 1_500, 12_000, 0, 0),
     tutorial(797, "The first waking", "A Energia que você juntou no Bosque não é só brilho: ela desperta o que você já sabe. Abra Menu › Personagem › Habilidades, escolha uma das suas e suba um tier.", tut::EVOLUIR_SKILL, 200, 3_000, 0, 0),
     // What is not obvious is taught in the story (owner, 30/11/2026).
     tutorial(804, "The board of every day", "The Master pins new contracts every day: they pay the Experience, Fortune and Luck Potions that speed everything up, and the boss and dungeon ones pay a good slice of a level. Open Menu › Dailies.", tut::DIARIAS, 250, 1_500, 0, 0),
@@ -713,6 +724,7 @@ pub const PASSOS: &[QuestDef] = &[
     viajar(737, "Bound for the Waste", "Use the Island Portal in town to travel to the Waste, where the third lighthouse was buried.", 2, 800, 6_000),
     // ═════════════ III · Areias que Gritam (Ermo, 28–42) ═════════════
     falar(738, "The heat of the Waste", "Sand as far as the eye can see. Look for the Quest Master in the square.", Papel::Missoes, 500, 5_500, item_id::GREATER_HEAL, 3),
+    tutorial(941, "A captain's trade", "Freight is the best-paid trip in the archipelago: six a day, farther islands pay more. Load one at a Harbour Captain and deliver it by sea, eyes open for pirates.", tut::FRETE_ENTREGAR, 2_000, 15_000, 0, 0),
     falar(739, "Water and remedy", "Nobody crosses the dunes without water. Talk to the Alchemist.", Papel::Alquimista, 500, 5_500, item_id::GREATER_MANA, 3),
     cacar(740, "Mages of the sand", "Morganeer mages use the thunder trapped in the sand. Defeat 10.", alvo_de_mob(mob_kind::MAGO), 10, 700, 7_500, item_id::GREATER_HEAL),
     coletar(741, "Lightning glass", "Where lightning strikes, sand turns to stone. Break 25 rocks.", 25, 700, 8_000, VERDE, 6),
@@ -1373,7 +1385,9 @@ mod testes {
             assert!(vistos.insert(d.id), "{} repetido", d.id);
             if d.id == TRAVA_DO_BARCO {
                 assert_eq!(d.obj_kind, objective_kind::NIVEL);
-            } else if (PRIMEIRO_ID_TUTORIAL..=ULTIMO_ID_TUTORIAL).contains(&d.id) {
+            } else if (PRIMEIRO_ID_TUTORIAL..=ULTIMO_ID_TUTORIAL).contains(&d.id)
+                || IDS_DO_MAR.contains(&d.id)
+            {
                 assert_eq!(
                     d.obj_kind,
                     objective_kind::TUTORIAL,
@@ -1897,7 +1911,13 @@ mod testes {
         for d in &tut {
             let cap = capitulo_escrito(d.id).map(|c| c.nome);
             assert!(cap.is_some(), "{} sem capitulo", d.id);
-            if matches!(
+            if t::do_mar(d.obj_target) {
+                assert!(
+                    cap == Some(CAPITULOS[1].nome) || cap == Some(CAPITULOS[2].nome),
+                    "{} (the sea) belongs in II or III",
+                    d.id
+                );
+            } else if matches!(
                 d.obj_target,
                 t::EVOLUIR_SKILL | t::SALVAGE | t::DIARIAS | t::RENASCIMENTO
             ) {

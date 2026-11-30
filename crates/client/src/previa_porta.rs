@@ -434,6 +434,9 @@ pub async fn estaleiro(solido: &macroquad::material::Material) {
                 nivel: 60,
                 ouro: 100_000,
                 solido,
+                zona: "ilha_gelo",
+                historia: Some(40),
+                nivel_xp: 30,
             };
             let _ = ui.desenha(&ctx);
             crate::render3d::camera_padrao();
@@ -470,6 +473,9 @@ pub async fn estaleiro(solido: &macroquad::material::Material) {
                 nivel: 60,
                 ouro: 100_000,
                 solido,
+                zona: "ilha_gelo",
+                historia: Some(40),
+                nivel_xp: 30,
             };
             let _ = ui.desenha(&ctx);
             crate::render3d::camera_padrao();

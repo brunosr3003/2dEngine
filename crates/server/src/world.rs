@@ -177,6 +177,7 @@ mod espiral;
 mod essencia;
 mod evolucao_skills;
 pub(crate) mod forte;
+mod frete;
 mod loja_mundo;
 mod mercado_mundo;
 pub(crate) mod navio;
@@ -16475,7 +16476,9 @@ impl GameWorld {
         // PISANDO nela. Sem esta excecao o jogador chegava na propria ilha e
         // o passo continuava aberto.
         let colonia = shared::colonia::e_colonia(&self.zona);
-        if (self.ilha.is_none() && !colonia) || self.tutorial_mode || self.dungeon_mode {
+        // The sea too, since its steps are part of the story (30/11/2026).
+        let mar = self.no_mar();
+        if (self.ilha.is_none() && !colonia && !mar) || self.tutorial_mode || self.dungeon_mode {
             return;
         }
         let xpmult = crate::economy::xp_multiplier();
@@ -16485,7 +16488,7 @@ impl GameWorld {
             .filter(|s| s.logged_in)
             .filter_map(|s| crate::quests::passo_atual(&s.quests))
             .filter_map(|c| shared::quests::quest_by_id(c.quest_id))
-            .filter(|d| d.obj_kind == objective_kind::LUGAR)
+            .filter(|d| d.obj_kind == objective_kind::LUGAR && !mar)
             .map(|d| d.obj_target)
             .collect();
         for p in pedidos {
@@ -16549,6 +16552,18 @@ impl GameWorld {
                         // ate' o nivel 5. Checar estado no tick e' o mesmo que
                         // NIVEL, VIAGEM e LUGAR ja' fazem aqui do lado — o
                         // tutorial e' que estava de fora.
+                        // The sea's states: out there with one's own ship,
+                        // ashore on an islet.
+                        objective_kind::TUTORIAL
+                            if (def.obj_target == shared::quests::tutorial::ZARPAR
+                                && mar
+                                && s.conves.is_some_and(|c| c.capitao == sid))
+                                || (def.obj_target == shared::quests::tutorial::DESEMBARQUE
+                                    && mar
+                                    && s.em_terra.is_some()) =>
+                        {
+                            mudou.extend(crate::quests::cumprir_passo(&mut s.quests, cq.quest_id));
+                        }
                         objective_kind::TUTORIAL
                             if shared::quests::tutorial::tem_estado(def.obj_target)
                                 && tutorial_ja_cumprido(s, def) =>
@@ -16653,6 +16668,9 @@ impl GameWorld {
         let Some(dest) = shared::terreno::ARQUIPELAGO.get(ilha) else {
             return false;
         };
+        if self.recusa_viagem_com_frete(sid) {
+            return false;
+        }
         // THE ISLAND PORTAL (17/11/2026): the trip arrives at the destination
         // town's portal, on the open ground in front of it — not at the dock.
         let chegada = shared::portal_ilhas::da_zona(dest.zona)
@@ -18278,6 +18296,25 @@ impl GameWorld {
                         .spot_de_coleta_longe(eu, &|tier| tier == TIER_DA_ENERGIA)
                         .map(|(p, _)| (destino_tipo::COLETA, p, shared::COLETA_RAIO_SPOT, None));
                 }
+                // The sea's steps, on land: to the Harbour Captain.
+                objective_kind::TUTORIAL
+                    if shared::quests::tutorial::do_mar(def.obj_target) && !self.no_mar() =>
+                {
+                    let p = self
+                        .ilha
+                        .as_ref()
+                        .and_then(|i| {
+                            i.vila()
+                                .npcs
+                                .iter()
+                                .find(|n| n.papel == shared::construcao::Papel::Estaleiro)
+                                .map(|n| n.pos)
+                        });
+                    return Some(match p {
+                        Some(p) => (destino_tipo::LUGAR, p, shared::viagem::PERTO_DO_CAPITAO, None),
+                        None => (destino_tipo::TUTORIAL, eu, def.obj_target as f32, None),
+                    });
+                }
                 // Os outros nao andam: o cliente abre o painel ou mostra a dica.
                 objective_kind::TUTORIAL => {
                     return Some((destino_tipo::TUTORIAL, eu, def.obj_target as f32, None))
@@ -19297,6 +19334,17 @@ impl GameWorld {
         mob_kind: Option<u16>,
         e_chefe: bool,
     ) {
+        // A sea creature sunk: the story's sea step (30/11/2026).
+        if mob_kind.is_some() && self.no_mar() {
+            let sid = self
+                .sessions
+                .values()
+                .find(|s| s.entity_id == killer_eid && s.logged_in)
+                .map(|s| s.handle.id);
+            if let Some(sid) = sid {
+                self.passo_de_tutorial(sid, shared::quests::tutorial::CACA_DO_MAR);
+            }
+        }
         let zona = self.zona.clone();
         let (handle, updates) = {
             let Some(s) = self

@@ -202,6 +202,11 @@ pub struct Diario {
     pub pocoes_xp: u32,
     /// (item, units bought today) at the Prime.
     pub compras: Vec<(u16, u32)>,
+    /// FREIGHT (`frete`): loaded today, and deliveries paid today.
+    #[serde(default)]
+    pub fretes: u32,
+    #[serde(default)]
+    pub entregas: u32,
 }
 
 impl Diario {
@@ -251,6 +256,32 @@ impl Diario {
             .iter()
             .find(|(i, _)| *i == id)
             .map_or(0, |(_, q)| *q)
+    }
+
+    /// Freights loaded on `dia`.
+    pub fn fretes_hoje(&self, dia: i64) -> u32 {
+        if self.dia == dia {
+            self.fretes
+        } else {
+            0
+        }
+    }
+
+    pub fn registrar_frete(&mut self, dia: i64) {
+        self.no_dia(dia);
+        self.fretes += 1;
+    }
+
+    /// Counts a delivery on `dia`; the share of the pay it gets
+    /// (`frete::ENTREGAS_CHEIAS` in full, then `frete::PARCELA_ALEM`).
+    pub fn registrar_entrega(&mut self, dia: i64) -> f32 {
+        self.no_dia(dia);
+        self.entregas += 1;
+        if self.entregas <= crate::frete::ENTREGAS_CHEIAS {
+            1.0
+        } else {
+            crate::frete::PARCELA_ALEM
+        }
     }
 
     pub fn registrar_compra(&mut self, dia: i64, id: u16, qtd: u32) {

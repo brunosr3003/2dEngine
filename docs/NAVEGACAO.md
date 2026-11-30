@@ -34,6 +34,8 @@ O que funcionou e volta:
 ## A regra nova que rege tudo
 
 > **O mar é opcional. Nada de progressão obrigatória passa por ele.**
+>
+> **Revisto em 30/11/2026** (pedido do dono depois do teste de um jogador: "o barco não fica claro pra que serve"): o mar agora tem passos na **história principal** (cap. II e III) e o **frete** volta. Ver "Frete e o mar na história" no fim.
 
 - O **Capitão do Porto continua levando de graça** de uma ilha pra outra,
   como hoje.
@@ -1721,3 +1723,38 @@ Este documento descreve o sistema naval atual e a evolução especificada em:
   - Mecânicas casual-friendly (sem perda de items pessoais)
 
 **Filosofia:** Manter o mar opcional, mas torná-lo mais profundo e recompensador para quem escolhe navegar. Sistema casual-friendly adequado para público geral/infantil.
+
+
+## Frete e o mar na história (30/11/2026, versão de TESTE, protocolo 201)
+
+O dono: missões de navegação que pagam bem, "levar itens de uma ilha a outra
+somente com navegação, que pagam muito bem e dão bastante XP mas deixam você
+vulnerável ao PvP", e tudo o que não é óbvio ensinado na história principal.
+A fase 3 (cortada em 15/11) volta só como **frete**, sem comércio.
+
+**Frete** (`shared/src/frete.rs`, `server/src/world/frete.rs`):
+
+- Carrega no Capitão do Porto: **Estaleiro › Frete**, uma linha por ilha com
+  cais no mar (as travadas pela história aparecem bloqueadas), com o ouro e a
+  XP da entrega. `PedidoNavio::PegarFrete { ilha }` / `AbandonarFrete`.
+- Vai no convés como um `Tesouro` (`chefe = 50_000 + ilha de destino`), então
+  tudo do Baú do Colosso vale igual: navio **marcado** no mar (qualquer
+  jogador ataca, Pacífico ou não), afundado por jogador a carga vai pro convés
+  dele, afundado pelo mar ela boia pra quem içar, e o navio carregado não sai
+  do slot. O Portal das Ilhas e a viagem pra ilhota do clã **recusam** navio
+  carregado: só por mar.
+- Entrega ao **atracar** na ilha de destino, como capitão, vindo de outra ilha
+  (`zona_volta`). Paga ouro `5/unidade × (0,3 + 0,7·nível/60)` (Bosque–Geleira
+  ~2.750 no 60, Kōgen-tō–Bosque ~9.350; uma rodada de dungeon no 60 dá ~2.100)
+  e XP de 2% a 8% do nível (3,5% por 1.000 u). Carga tomada paga no menor
+  nível entre quem carregou e quem entrega.
+- Limites (`prime::Diario`): 6 carregados por dia; 10 entregas por dia pagam
+  inteiro, as seguintes 20%. O passo de frete da história não conta no limite.
+
+**O mar na história** (`historia.rs`, ids 935-941, ações de tutorial 18-23,
+todas contadas pelo servidor): logo depois de falar com o Capitão na Geleira
+(720) — zarpar (935), abrir um baú à deriva (936), afundar uma criatura (937),
+desembarcar numa ilhota (938), carregar um frete (939) e entregá-lo (940); no
+Ermo (941) mais uma entrega. A história agora anda no mar (`tick_historia`).
+Em terra o "Fazer" leva ao Capitão do Porto; no mar mostra a dica, e com o
+frete no convés navega até a ilha dele.

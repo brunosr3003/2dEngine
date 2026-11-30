@@ -5664,6 +5664,26 @@ impl Jogo {
                 // AT SEA a quest's "Go" sails to its island's dock (or the
                 // nearest when any island will do), docks, and the auto
                 // quest picks up ashore (`retomar_auto_missao`).
+                auto_missao::Acao::PedirDestino(q)
+                    if mar_ui::no_mar() && mar_ui::passo_do_mar(q).is_some() =>
+                {
+                    // The story's sea steps are done out here: freight sails
+                    // to its island, the rest is the hint.
+                    let frete = mar_ui::tesouro_no_conves(&self.bolsa.equip)
+                        .and_then(|t| shared::frete::destino(&t));
+                    match (mar_ui::passo_do_mar(q), frete) {
+                        (Some(shared::quests::tutorial::FRETE_ENTREGAR), Some(ilha)) => {
+                            self.retomar_auto_missao = None;
+                            self.mar_rota.para_ilha(ilha as u8, agora);
+                        }
+                        (Some(acao), _) => self.chat.push(format!(
+                            "Story: {}",
+                            shared::idioma::tr(shared::quests::tutorial::instrucao(acao))
+                        )),
+                        _ => {}
+                    }
+                    self.auto_missao.parar();
+                }
                 auto_missao::Acao::PedirDestino(q) if mar_ui::no_mar() => {
                     let ilha = mar_rota::ilha_da_missao(q)
                         .or_else(|| mar_rota::porto_mais_perto(eu).map(|p| p.0));
@@ -9501,6 +9521,9 @@ impl Jogo {
                 ),
                 ouro: bolsa.ouro,
                 solido: &self.solido,
+                zona: &self.zona_atual,
+                historia: menu_missoes::atual_da_historia(&self.missoes.log),
+                nivel_xp: self.ficha.nivel,
             };
             self.estaleiro.desenha(&ctx)
         };
@@ -9544,6 +9567,12 @@ impl Jogo {
                     }
                 }
                 Some(estaleiro_ui::Escolha::OndeObter(item)) => self.onde_obter.abrir(item),
+                Some(estaleiro_ui::Escolha::PegarFrete(ilha)) => self.envia(ClientMessage::Navio {
+                    pedido: P::PegarFrete { ilha },
+                }),
+                Some(estaleiro_ui::Escolha::AbandonarFrete) => self.envia(ClientMessage::Navio {
+                    pedido: P::AbandonarFrete,
+                }),
                 None => {}
             }
         }

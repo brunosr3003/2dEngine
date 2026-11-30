@@ -495,4 +495,10 @@ pub const VERBETES: &[(&str, &str)] = &[
     ("Break 25 rocks of the Plateau. Contract available every ten minutes.", "Quebre 25 pedras do Planalto. Contrato disponível a cada dez minutos."),
     ("Bounty on a lieutenant", "Recompensa por um tenente"),
     ("Defeat a field boss of the Plateau. Contract available every ten minutes.", "Derrote um chefe de campo do Planalto. Contrato disponível a cada dez minutos."),
+    ("Harbour Captain › Shipyard › Set Sail", "Capitão do Porto › Estaleiro › Zarpar"),
+    ("At sea: sail to a drifting chest and open it", "No mar: navegue até um baú à deriva e abra"),
+    ("At sea: sink a sea creature (COMBAT fires the cannons)", "No mar: afunde uma criatura (COMBATE dispara os canhões)"),
+    ("At sea: beach on an islet and tap Go ashore", "No mar: encoste numa ilhota e toque em Desembarcar"),
+    ("Harbour Captain › Shipyard › Freight: load one", "Capitão do Porto › Estaleiro › Frete: carregue um"),
+    ("Sail to the freight's island and dock there", "Navegue até a ilha do frete e atraque lá"),
 ];

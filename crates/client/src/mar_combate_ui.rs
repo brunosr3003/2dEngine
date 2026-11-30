@@ -1366,15 +1366,25 @@ impl MarCombate {
                 // Why you are a target: the same line the land's warning used.
                 0 => (
                     estilo::VERMELHO,
-                    crate::mar_ui::linha_de_perigo(false, false, true).unwrap_or_default(),
+                    crate::mar_ui::linha_de_perigo(false, false, true).unwrap_or_default().to_string(),
                 ),
                 1 => (
                     estilo::OURO,
-                    crate::mar_ui::linha_de_perigo(true, false, false).unwrap_or_default(),
+                    match crate::mar_ui::tesouro_no_conves(eq).filter(shared::frete::e_frete) {
+                        Some(t) => format!(
+                            "{} {} — {}",
+                            shared::idioma::tr("You carry"),
+                            shared::frete::nome(&t),
+                            shared::idioma::tr("anyone can attack you")
+                        ),
+                        None => crate::mar_ui::linha_de_perigo(true, false, false)
+                            .unwrap_or_default()
+                            .to_string(),
+                    },
                 ),
                 _ => (
                     Color::new(0.9, 0.9, 0.92, 1.0),
-                    crate::mar_ui::linha_de_perigo(false, true, false).unwrap_or_default(),
+                    crate::mar_ui::linha_de_perigo(false, true, false).unwrap_or_default().to_string(),
                 ),
             };
             draw_circle(c.x, c.y, lado * 0.5, Color::new(0.04, 0.05, 0.08, 0.82));
@@ -1390,7 +1400,7 @@ impl MarCombate {
             y += lado + 6.0 * s;
         }
         if let Some((r, t)) = dica {
-            estilo::tooltip(r, t, false);
+            estilo::tooltip(r, &t, false);
         }
     }
 }

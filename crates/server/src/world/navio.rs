@@ -174,7 +174,9 @@ impl GameWorld {
             return;
         };
         let zarpar = shared::mar::vista_da_zona(&self.zona).is_some();
-        let estado = EstadoNavio::de(s.equipment.navio, s.equipment.navio_inst.as_ref(), zarpar);
+        let mut estado = EstadoNavio::de(s.equipment.navio, s.equipment.navio_inst.as_ref(), zarpar);
+        let hoje = shared::dungeon::dia((now_ms() / 1000) as i64);
+        estado.fretes_hoje = s.diario.fretes_hoje(hoje).min(255) as u8;
         let _ = s.handle.to_client.send(ServerMessage::Navio { estado });
     }
 
@@ -195,6 +197,9 @@ impl GameWorld {
             PedidoNavio::Melhorar { eixo } => self.melhorar_navio(sid, eixo),
             PedidoNavio::Habilidade { id } => self.habilidade_do_navio(sid, id),
             PedidoNavio::AbrirTesouro => self.abrir_tesouro(sid),
+            p @ (PedidoNavio::PegarFrete { .. } | PedidoNavio::AbandonarFrete) => {
+                self.handle_frete(sid, p)
+            }
             PedidoNavio::Piloto { ligado } => self.ligar_piloto(sid, ligado),
             PedidoNavio::Leme { pegar } => self.pegar_leme(sid, pegar),
             PedidoNavio::Embarcar { capitao } => self.embarcar_no_navio(sid, capitao),
@@ -223,7 +228,7 @@ impl GameWorld {
     /// Professor or the Submarine Captain (owner, 16/11/2026: "any travel
     /// NPC between islands should have the Sail option"). Each of them
     /// offers the same "My ship" row: Sail, Repair and the Shipwright.
-    fn perto_do_capitao_do_porto(&self, sid: SessionId) -> bool {
+    pub(crate) fn perto_do_capitao_do_porto(&self, sid: SessionId) -> bool {
         self.quem_viaja_perto(sid).is_some()
     }
 
@@ -331,8 +336,11 @@ impl GameWorld {
             );
             return;
         }
-        // A Colossus Chest on deck counts this island (phase 4).
-        self.contar_atracacao(sid, ilha);
+        // Freight for this island is delivered; a Colossus Chest on deck
+        // counts this island (phase 4).
+        if !self.entregar_frete(sid, ilha) {
+            self.contar_atracacao(sid, ilha);
+        }
         let aviso = format!("You dock at {}.", dest.nome);
         // The crew comes ashore with the captain (the walkable deck).
         let tripulacao = if self.capitao_de(sid) == sid {
@@ -1341,6 +1349,7 @@ impl GameWorld {
         self.baus_do_mar
             .push((pos, self.sim_time_s + RESPAWN_DO_BAU_S));
         self.save_pending = true;
+        self.passo_de_tutorial(sid, shared::quests::tutorial::BAU_DO_MAR);
     }
 
     // ───────────────────── phase 2: the Shipwright ─────────────────────
@@ -2405,6 +2414,13 @@ impl GameWorld {
             self.avisa_missao(sid, "No treasure on your deck.".into());
             return;
         };
+        if let Some(t) = d.conves.filter(shared::frete::e_frete) {
+            self.avisa_missao(
+                sid,
+                format!("This is {}: deliver it by docking there.", shared::frete::nome(&t)),
+            );
+            return;
+        }
         let Some(t) = d.conves.take() else {
             self.avisa_missao(sid, "No treasure on your deck.".into());
             return;
@@ -2428,7 +2444,7 @@ impl GameWorld {
         let Some((_, mut d)) = self.navio_equipado(sid) else {
             return;
         };
-        let Some(mut t) = d.conves else {
+        let Some(mut t) = d.conves.filter(|t| !shared::frete::e_frete(t)) else {
             return;
         };
         let de = self
@@ -2481,18 +2497,17 @@ impl GameWorld {
                 kd.conves = Some(t);
                 self.guarda_navio(ksid, kd);
                 self.envia_estado_navio(ksid);
-                self.avisa_missao(
-                    ksid,
-                    "You took their Colossus Chest: it is on your deck now.".into(),
-                );
-                self.avisa_missao(vitima, "Your Colossus Chest was taken.".into());
+                let carga = super::frete::nome_da_carga(&t);
+                self.avisa_missao(ksid, format!("You took their {carga}: it is on your deck now."));
+                self.avisa_missao(vitima, format!("Your {carga} was taken."));
                 return;
             }
         }
+        let carga = super::frete::nome_da_carga(&t);
         self.boiar_tesouro(onde, t);
         self.avisa_missao(
             vitima,
-            "Your Colossus Chest floats at the wreck: anyone can haul it aboard.".into(),
+            format!("Your {carga} floats at the wreck: anyone can haul it aboard."),
         );
     }
 
@@ -2533,7 +2548,7 @@ impl GameWorld {
             return;
         };
         if d.conves.is_some() {
-            self.avisa_missao(sid, "Your deck already carries a Colossus Chest.".into());
+            self.avisa_missao(sid, "Your deck is already loaded.".into());
             return;
         }
         if eu.distance(p) > nv::ALCANCE_DO_TESOURO {
@@ -2640,9 +2655,10 @@ impl GameWorld {
             self.removed_this_tick.push(a.bau);
             let _ = self.ecs.despawn(e);
             self.envia_estado_navio(sid);
+            let carga = super::frete::nome_da_carga(&t);
             self.avisa_missao(
                 sid,
-                "The Colossus Chest is on your deck. Anyone can attack you at sea now.".into(),
+                format!("The {carga} is on your deck. Anyone can attack you at sea now."),
             );
         }
     }

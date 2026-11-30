@@ -130,13 +130,31 @@ pub mod tutorial {
     pub const DIARIAS: u16 = 16;
     /// Opened "About rebirth" in the sheet.
     pub const RENASCIMENTO: u16 = 17;
+    // THE SEA in the story (owner, 30/11/2026): all counted by the server.
+    /// Out on the open sea with one's own ship.
+    pub const ZARPAR: u16 = 18;
+    /// Opened a drifting chest.
+    pub const BAU_DO_MAR: u16 = 19;
+    /// Sank a sea creature.
+    pub const CACA_DO_MAR: u16 = 20;
+    /// Went ashore on an islet.
+    pub const DESEMBARQUE: u16 = 21;
+    /// Loaded a freight at the Harbour Captain (`shared::frete`).
+    pub const FRETE_PEGAR: u16 = 22;
+    /// Delivered a freight by docking.
+    pub const FRETE_ENTREGAR: u16 = 23;
+
+    /// The sea's steps: on land, the way to them is the Harbour Captain.
+    pub fn do_mar(acao: u16) -> bool {
+        (ZARPAR..=FRETE_ENTREGAR).contains(&acao)
+    }
 
     /// Does the SERVER count this action? Then a client that merely claims
     /// it is not believed (`ClientMessage::Tutorial`).
     pub fn do_servidor(acao: u16) -> bool {
         matches!(
             acao,
-            COLETA_ENERGIA | PONTO_ATRIBUTO | EVOLUIR_SKILL | SALVAGE
+            COLETA_ENERGIA | PONTO_ATRIBUTO | EVOLUIR_SKILL | SALVAGE | ZARPAR..=FRETE_ENTREGAR
         )
     }
 
@@ -204,6 +222,12 @@ pub mod tutorial {
             SALVAGE => "Bag: tap a spare piece, then Salvage",
             DIARIAS => "Open Menu › Dailies",
             RENASCIMENTO => "Menu › Sheet: tap About rebirth",
+            ZARPAR => "Harbour Captain › Shipyard › Set Sail",
+            BAU_DO_MAR => "At sea: sail to a drifting chest and open it",
+            CACA_DO_MAR => "At sea: sink a sea creature (COMBAT fires the cannons)",
+            DESEMBARQUE => "At sea: beach on an islet and tap Go ashore",
+            FRETE_PEGAR => "Harbour Captain › Shipyard › Freight: load one",
+            FRETE_ENTREGAR => "Sail to the freight's island and dock there",
             COLONIA_PAINEL => "Open Menu › My Island",
             COLONIA_ASSENTAMENTO => "On the board: upgrade the Settlement",
             COLONIA_CONTRATAR => "No mural: escolha um ofício na casa vazia",

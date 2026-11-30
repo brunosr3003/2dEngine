@@ -44,6 +44,9 @@ pub enum Escolha {
     LojaDoNavio,
     /// "Where to get" for a missing material.
     OndeObter(u16),
+    /// Load a freight for island `ilha` (`PedidoNavio::PegarFrete`).
+    PegarFrete(u8),
+    AbandonarFrete,
 }
 
 /// The tabs.
@@ -55,11 +58,13 @@ pub enum Aba {
     Melhorar,
     Construir,
     Cosmeticos,
+    Frete,
 }
 
 impl Aba {
-    pub const TODAS: [Aba; 5] = [
+    pub const TODAS: [Aba; 6] = [
         Aba::Visao,
+        Aba::Frete,
         Aba::Reparo,
         Aba::Melhorar,
         Aba::Construir,
@@ -73,6 +78,7 @@ impl Aba {
             Aba::Melhorar => "Upgrade",
             Aba::Construir => "Build",
             Aba::Cosmeticos => "Cosmetics",
+            Aba::Frete => "Freight",
         }
     }
 }
@@ -86,6 +92,11 @@ pub struct Contexto<'a> {
     pub nivel: u32,
     pub ouro: u64,
     pub solido: &'a Material,
+    /// FREIGHT: the zone we are in, the story's index (islands unlocked) and
+    /// the internal level (the pay preview).
+    pub zona: &'a str,
+    pub historia: Option<u32>,
+    pub nivel_xp: u32,
 }
 
 /// An animation on the preview: what, and when it started.
@@ -362,6 +373,7 @@ impl EstaleiroUi {
                     Aba::Melhorar => self.aba_pontos(dentro, f, m, clicou, id, &d, ctx),
                     Aba::Construir => self.aba_galeria(dentro, f, m, clicou, ctx),
                     Aba::Cosmeticos => self.aba_cosmeticos(dentro, f, m, clicou, &d, ctx),
+                    Aba::Frete => aba_frete(dentro, f, m, clicou, &d, &estado, ctx),
                 };
             }
         }
@@ -1453,6 +1465,93 @@ fn curto(n: u64) -> String {
 }
 
 /// Overview: the numbers and a star row per axis.
+/// FREIGHT (`shared::frete`): what is on deck, or the islands a freight
+/// goes to from here with its pay, and a Load button each.
+fn aba_frete(
+    r: Rect,
+    f: f32,
+    m: Vec2,
+    clicou: bool,
+    d: &shared::items::NavioData,
+    e: &EstadoNavio,
+    ctx: &Contexto,
+) -> Option<Escolha> {
+    use shared::frete;
+    let mut y = r.y + 20.0 * f;
+    if let Some(t) = d.conves {
+        let carga = frete::nome(&t);
+        estilo::texto_forte(r.x, y, &format!("On deck: {carga}"), 16, LATAO);
+        y += 26.0 * f;
+        for linha in [
+            "Sail there and dock: the delivery pays on arrival.",
+            "Until then ANY player at sea may attack you,",
+            "and whoever sinks you takes the cargo.",
+            "The Island Portal refuses a loaded ship.",
+        ] {
+            estilo::texto(r.x, y, linha, 13, estilo::TEXTO);
+            y += 20.0 * f;
+        }
+        if frete::e_frete(&t) {
+            let b = Rect::new(r.x, y + 10.0 * f, 190.0 * f, 34.0 * f);
+            estilo::botao(b, "Abandon freight", estilo::estado_de(b, false, false), false);
+            if clicou && b.toca(m) {
+                return Some(Escolha::AbandonarFrete);
+            }
+        }
+        return None;
+    }
+    estilo::texto(
+        r.x,
+        y,
+        &format!(
+            "Deliver by sea: gold and XP on docking. Loaded today: {}/{}",
+            e.fretes_hoje,
+            frete::POR_DIA
+        ),
+        13,
+        estilo::SUAVE,
+    );
+    y += 18.0 * f;
+    estilo::texto(r.x, y, "While loaded, any player at sea may attack you.", 13, estilo::VERMELHO);
+    y += 14.0 * f;
+    let Some(aqui) = shared::mar::vista_da_zona(ctx.zona) else {
+        estilo::texto(r.x, y + 20.0 * f, "No dock on the open sea here.", 14, estilo::TEXTO);
+        return None;
+    };
+    let mut escolha = None;
+    let lh = 40.0 * f;
+    for v in shared::mar::ilhas() {
+        if v.ilha == aqui.ilha || y + lh > r.y + r.h {
+            continue;
+        }
+        let Some(dist) = frete::distancia(aqui.ilha, v.ilha) else {
+            continue;
+        };
+        let linha = Rect::new(r.x, y + 6.0 * f, r.w, lh - 4.0 * f);
+        estilo::ret_arredondado(linha, 6.0 * f, Color::new(0.0, 0.0, 0.0, 0.25));
+        let aberta = shared::viagem::liberada(v.ilha, ctx.historia);
+        estilo::texto_forte(linha.x + 10.0 * f, linha.y + 16.0 * f, v.nome, 14, if aberta { estilo::TEXTO } else { estilo::SUAVE });
+        let pago = if aberta {
+            format!(
+                "{} gold · {} XP",
+                frete::ouro(dist, ctx.nivel_xp),
+                frete::xp(dist, ctx.nivel_xp)
+            )
+        } else {
+            shared::idioma::tr("locked by the story").into_owned()
+        };
+        estilo::texto(linha.x + 10.0 * f, linha.y + 32.0 * f, &pago, 12, estilo::SUAVE);
+        let b = Rect::new(linha.x + linha.w - 96.0 * f, linha.y + 5.0 * f, 88.0 * f, linha.h - 10.0 * f);
+        let pode = aberta && (e.fretes_hoje as u32) < frete::POR_DIA;
+        estilo::botao(b, "Load", estilo::estado_de(b, !pode, false), pode);
+        if aberta && clicou && b.toca(m) {
+            escolha = Some(Escolha::PegarFrete(v.ilha as u8));
+        }
+        y += lh;
+    }
+    escolha
+}
+
 fn aba_visao(r: Rect, f: f32, id: u16, d: &shared::items::NavioData, e: &EstadoNavio) {
     let max = nv::casco_total(id, d).max(1);
     let frac = d.casco as f32 / max as f32;
@@ -1800,6 +1899,7 @@ mod testes {
             item_id: item_id::NAVIO_CHALUPA,
             casco: 10,
             casco_max: 2400,
+            fretes_hoje: 0,
             reparo: if avariado { 500 } else { 0 },
         }
     }

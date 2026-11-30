@@ -1677,6 +1677,9 @@ impl GameWorld {
             return;
         }
         let agora = self.sim_time_s;
+        if self.recusa_viagem_com_frete(sid) {
+            return;
+        }
         let Some(s) = self.sessions.get(&sid).filter(|s| s.logged_in) else {
             return;
         };

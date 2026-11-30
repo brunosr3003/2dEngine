@@ -1791,6 +1791,11 @@ pub enum PedidoNavio {
     /// THE ISLET CHEST: take `qtd` of `item` into my bag — the clan leader
     /// or the islet's owner. Appended.
     TirarBau { item: u16, qtd: u32 },
+    /// FREIGHT (`frete`): at the Harbour Captain, load a freight for island
+    /// `ilha` (`ARQUIPELAGO` index) onto my ship's deck. Appended.
+    PegarFrete { ilha: u8 },
+    /// FREIGHT: on land, throw the freight on my deck away. Appended.
+    AbandonarFrete,
 }
 
 /// The ship's state, for the Captain's buttons and the hull bar.
@@ -1806,6 +1811,9 @@ pub struct EstadoNavio {
     pub reparo: u32,
     /// This island has a dock on the open sea (sailing is offered).
     pub zarpar: bool,
+    /// Freights loaded today (`frete::POR_DIA`). Appended.
+    #[serde(default)]
+    pub fretes_hoje: u8,
 }
 
 impl EstadoNavio {
@@ -1826,6 +1834,7 @@ impl EstadoNavio {
             avariado: d.avariado,
             reparo: custo_do_reparo(id, &d),
             zarpar,
+            fretes_hoje: 0,
         }
     }
 }

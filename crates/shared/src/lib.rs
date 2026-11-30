@@ -5,6 +5,7 @@
 
 pub mod abissal;
 pub mod bandeira;
+pub mod frete;
 pub mod acessorios;
 pub mod ajuda;
 pub mod aparencia;
