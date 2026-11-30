@@ -85,6 +85,9 @@ pub const TRAVA_DO_BARCO: u16 = 803;
 /// first ship. The server grants it on completion (`dar_chalupa`), not as
 /// `reward_item`, so a character that already has a ship gets none.
 pub const PASSO_DA_CHALUPA: u16 = 719;
+/// The step whose completion hands out a spare grey piece, so the SALVAGE
+/// step right after it always has something to salvage.
+pub const PASSO_DA_PECA_DE_TREINO: u16 = 729;
 /// Primeiro id das cronicas. Ate' `u16::MAX` sao 55.536 passos de epilogo —
 /// mais de nove mil capitulos.
 pub const PRIMEIRO_ID_DO_EPILOGO: u16 = 10_000;
@@ -687,6 +690,8 @@ pub const PASSOS: &[QuestDef] = &[
     // ═════════════ II · O Farol Congelado (Geleira, 15–30) ═════════════
     falar(720, "Bone-cracking cold", "You've arrived on the Glacier through the Island Portal. Go down to the port and talk to the Harbour Captain.", Papel::Estaleiro, 200, 1_200, item_id::GREATER_HEAL, 2),
     tutorial(797, "The first waking", "A Energia que você juntou no Bosque não é só brilho: ela desperta o que você já sabe. Abra Menu › Personagem › Habilidades, escolha uma das suas e suba um tier.", tut::EVOLUIR_SKILL, 200, 3_000, 0, 0),
+    // What is not obvious is taught in the story (owner, 30/11/2026).
+    tutorial(804, "The board of every day", "The Master pins new contracts every day: they pay the Experience, Fortune and Luck Potions that speed everything up, and the boss and dungeon ones pay a good slice of a level. Open Menu › Dailies.", tut::DIARIAS, 250, 1_500, 0, 0),
     falar(721, "Tavern tales", "The one who knows about the Morganeers in the snow is the Innkeeper. Buy his ear.", Papel::Taberna, 200, 1_300, item_id::GREATER_MANA, 2),
     cacar(722, "Owlbear cubs in the snow", "Starving owlbears are attacking the ice trails. Defeat 6.", alvo_de_mob(mob_kind::OWLBEAR), 6, 300, 1_800, item_id::GREATER_HEAL),
     coletar(723, "Ice that holds thunder", "The Glacier's stone traps lightning. Break 20 rocks.", 20, 300, 2_000, VERDE, 4),
@@ -696,8 +701,10 @@ pub const PASSOS: &[QuestDef] = &[
     cacar(727, "Archers of the blizzard", "Morganeer archers are watching the lighthouse. Defeat 8.", alvo_de_mob(mob_kind::ARQUEIRO), 8, 400, 3_200, item_id::GREATER_HEAL),
     criar(728, "A shell against the cold", "Create a new piece in Craft for the cold that's coming.", 350, 3_000),
     refinar(729, "Steel that will not break", "Try refining twice at the Forge.", 2, 400, 3_400),
+    tutorial(798, "Nothing is wasted", "A piece you no longer wear is worth materials. Open your Bag, tap the spare grey piece you were just given and choose Salvage: you get back a fifth of its recipe's materials and a chance of its key. Salvaging what bosses and dungeons drop is the fastest road to purple and legendary gear.", tut::SALVAGE, 400, 3_200, 0, 0),
     falar(730, "Cloak of stormwool", "The Tailor sews with thread that holds the wind. Talk to him.", Papel::Alfaiate, 350, 3_200, item_id::GREATER_HEAL, 3),
     nivel(731, "Reach level 43", 25),
+    tutorial(805, "To be reborn", "At level 100 you can be reborn: back to level 1 with +5% to every attribute for good, keeping all your gear, gold, pets and mounts. No piece has a level to wear, so your best gear works from level 1. Open Menu › Sheet and tap About rebirth.", tut::RENASCIMENTO, 400, 3_500, 0, 0),
     cacar(732, "Morgan's patrol", "The Morganeers are closing in on the island. Defeat 30 enemies of any kind.", 0, 30, 600, 4_500, item_id::GREATER_HEAL),
     ir(733, "The distant coast", "A Morganeer boat ran aground on the far coast. Go there.", ponto::COSTA, 500, 4_200),
     falar(734, "The map of the Waste", "The Cartographer at the port drew the route to the Waste. Fetch the map from him.", Papel::Cartografo, 450, 4_000, item_id::GREATER_MANA, 3),
@@ -1890,7 +1897,10 @@ mod testes {
         for d in &tut {
             let cap = capitulo_escrito(d.id).map(|c| c.nome);
             assert!(cap.is_some(), "{} sem capitulo", d.id);
-            if d.obj_target == t::EVOLUIR_SKILL {
+            if matches!(
+                d.obj_target,
+                t::EVOLUIR_SKILL | t::SALVAGE | t::DIARIAS | t::RENASCIMENTO
+            ) {
                 assert_eq!(cap, Some(CAPITULOS[1].nome), "{} devia estar no II", d.id);
             } else {
                 assert_eq!(cap, Some(CAPITULOS[0].nome), "{} fora do capitulo I", d.id);

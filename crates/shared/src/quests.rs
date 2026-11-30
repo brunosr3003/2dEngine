@@ -122,6 +122,24 @@ pub mod tutorial {
     /// Abriu Missões, escolheu o passo na lista e tocou Fazer.
     pub const MISSAO_MENU: u16 = 14;
 
+    // ── what is not obvious (tester's notes, owner 30/11/2026: "everything
+    // that is not obvious has to be in the main quest line") ──
+    /// Salvaged a piece of gear in the bag. Counted by the server.
+    pub const SALVAGE: u16 = 15;
+    /// Opened Menu › Dailies.
+    pub const DIARIAS: u16 = 16;
+    /// Opened "About rebirth" in the sheet.
+    pub const RENASCIMENTO: u16 = 17;
+
+    /// Does the SERVER count this action? Then a client that merely claims
+    /// it is not believed (`ClientMessage::Tutorial`).
+    pub fn do_servidor(acao: u16) -> bool {
+        matches!(
+            acao,
+            COLETA_ENERGIA | PONTO_ATRIBUTO | EVOLUIR_SKILL | SALVAGE
+        )
+    }
+
     // ── A PROPRIA ILHA (docs/COLONIA.md) ── removed 15/11/2026
     //
     // A Minha Ilha saiu do jogo e nenhum passo pede mais estes cinco. Os
@@ -182,7 +200,10 @@ pub mod tutorial {
             COLETA_ENERGIA => "Collect Energy from the blue crystals",
             PONTO_ATRIBUTO => "Menu › Sheet: spend a point",
             EVOLUIR_SKILL => "Menu › Skills: evolve one tier",
-            MISSAO_MENU => "Open Menu › Quests, pick the quest and tap Do",
+            MISSAO_MENU => "Open Menu › All quests, pick the quest and tap Do",
+            SALVAGE => "Bag: tap a spare piece, then Salvage",
+            DIARIAS => "Open Menu › Dailies",
+            RENASCIMENTO => "Menu › Sheet: tap About rebirth",
             COLONIA_PAINEL => "Open Menu › My Island",
             COLONIA_ASSENTAMENTO => "On the board: upgrade the Settlement",
             COLONIA_CONTRATAR => "No mural: escolha um ofício na casa vazia",
@@ -742,6 +763,16 @@ const fn q() -> QuestDef {
     }
 }
 
+/// Is a daily of this objective paid in potions alone? Everything but the
+/// boss and the dungeons.
+const fn so_pocao(obj_kind: u8, obj_target: u16) -> bool {
+    match obj_kind {
+        objective_kind::DUNGEON | objective_kind::RAID => false,
+        objective_kind::KILL => obj_target != ALVO_QUALQUER_CHEFE,
+        _ => true,
+    }
+}
+
 /// Uma DIARIA do Mestre de Missoes: repetivel, volta a meia-noite UTC. As de
 /// area pagam tambem 1 Pocao de Experiencia — the only free source of them,
 /// capped by the server at `POCOES_XP_GRATIS_POR_DIA` per character per game
@@ -769,8 +800,12 @@ const fn diaria(
         obj_kind,
         obj_target,
         obj_count,
-        reward_cobre,
-        reward_xp,
+        // A SMALL daily pays its POTIONS and nothing else (tester, 30/11/2026:
+        // its XP and copper were under 1% of a level, noise over the prize).
+        // The day's XP (`DIARIAS_POR_DIA`) is split by weight, so the boss and
+        // the dungeon dailies carry the whole of it.
+        reward_cobre: if so_pocao(obj_kind, obj_target) { 0 } else { reward_cobre },
+        reward_xp: if so_pocao(obj_kind, obj_target) { 0 } else { reward_xp },
         reward_item,
         reward_item_qty,
         // As de oficina pagam as pocoes de drop: criar da' Fortuna, refinar
@@ -1141,7 +1176,7 @@ pub const QUESTS: &[QuestDef] = &[
     diaria(603, "To work", "Create 1 piece of gear in Craft (the HUD button).", objective_kind::CRAFT, 0, 1, 120, 120, item_id::MANA_POTION, 2, 1, false, false),
     diaria(604, "Hot forge", "Try refining a piece once at the Forge (the HUD button or the Blacksmith).", objective_kind::REFINE, 0, 1, 120, 120, item_id::MANA_POTION, 2, 1, false, false),
     diaria(605, "Enchant of the day", "Enchant a piece.", objective_kind::ENCHANT, 0, 1, 150, 150, 0, 0, 1, false, true),
-    diaria(606, "Cellar of the day", "Complete a dungeon (Cellar or Cavern).", objective_kind::DUNGEON, 0, 1, 250, 250, 0, 0, 10, false, false),
+    diaria(606, "Cellar of the day", "Complete a dungeon (Cellar or Cavern).", objective_kind::DUNGEON, 0, 1, 250, 1_250, 0, 0, 10, false, false),
     diaria(607, "Chase of the day", "Defeat the boss of the Hunt.", objective_kind::RAID, 0, 1, 400, 400, 0, 0, 10, false, true),
     diaria(608, "Boss of the day", "Defeat a field boss on the island (the map shows where).", objective_kind::KILL, ALVO_QUALQUER_CHEFE, 1, 500, 3_000, item_id::GREATER_HEAL, 3, 8, true, false),
     // --- Geleira (ilha_gelo, 15-30) ---
@@ -1158,7 +1193,7 @@ pub const QUESTS: &[QuestDef] = &[
     diaria(613, "To work", "Create 1 piece of gear in Craft (the HUD button).", objective_kind::CRAFT, 0, 1, 360, 480, item_id::GREATER_MANA, 2, 15, false, false),
     diaria(614, "Hot forge", "Try refining a piece once at the Forge (the HUD button or the Blacksmith).", objective_kind::REFINE, 0, 1, 360, 480, item_id::GREATER_MANA, 2, 15, false, false),
     diaria(615, "Enchant of the day", "Enchant a piece.", objective_kind::ENCHANT, 0, 1, 450, 600, 0, 0, 15, false, true),
-    diaria(616, "Cellar of the day", "Complete a dungeon (Cellar or Cavern).", objective_kind::DUNGEON, 0, 1, 750, 1_000, 0, 0, 15, false, false),
+    diaria(616, "Cellar of the day", "Complete a dungeon (Cellar or Cavern).", objective_kind::DUNGEON, 0, 1, 750, 5_000, 0, 0, 15, false, false),
     diaria(617, "Chase of the day", "Defeat the boss of the Hunt.", objective_kind::RAID, 0, 1, 1_200, 1_600, 0, 0, 15, false, true),
     diaria(618, "Boss of the day", "Defeat a field boss on the island (the map shows where).", objective_kind::KILL, ALVO_QUALQUER_CHEFE, 1, 1_500, 12_000, item_id::GREATER_HEAL, 4, 20, true, false),
     QuestDef { id: 619, title: "Glacier leather",
@@ -1337,7 +1372,7 @@ pub const QUESTS: &[QuestDef] = &[
     diaria(623, "To work", "Create 1 piece of gear in Craft (the HUD button).", objective_kind::CRAFT, 0, 1, 600, 960, item_id::GREATER_MANA, 3, 28, false, false),
     diaria(624, "Hot forge", "Try refining a piece once at the Forge (the HUD button or the Blacksmith).", objective_kind::REFINE, 0, 1, 600, 960, item_id::GREATER_MANA, 3, 28, false, false),
     diaria(625, "Enchant of the day", "Enchant a piece.", objective_kind::ENCHANT, 0, 1, 750, 1_200, 0, 0, 28, false, true),
-    diaria(626, "Cellar of the day", "Complete a dungeon (Cellar or Cavern).", objective_kind::DUNGEON, 0, 1, 1_250, 2_000, 0, 0, 28, false, false),
+    diaria(626, "Cellar of the day", "Complete a dungeon (Cellar or Cavern).", objective_kind::DUNGEON, 0, 1, 1_250, 10_000, 0, 0, 28, false, false),
     diaria(627, "Chase of the day", "Defeat the boss of the Hunt.", objective_kind::RAID, 0, 1, 2_000, 3_200, 0, 0, 30, false, true),
     diaria(628, "Boss of the day", "Defeat a field boss on the island (the map shows where).", objective_kind::KILL, ALVO_QUALQUER_CHEFE, 1, 2_500, 20_000, item_id::GREATER_HEAL, 5, 33, true, false),
     // --- Planalto (ilha_planalto, 40-60) ---
@@ -1346,7 +1381,7 @@ pub const QUESTS: &[QuestDef] = &[
     diaria(633, "To work", "Create 1 piece of gear in Craft (the HUD button).", objective_kind::CRAFT, 0, 1, 960, 1_920, item_id::GREATER_MANA, 4, 40, false, false),
     diaria(634, "Hot forge", "Try refining a piece once at the Forge (the HUD button or the Blacksmith).", objective_kind::REFINE, 0, 1, 960, 1_920, item_id::GREATER_MANA, 4, 40, false, false),
     diaria(635, "Enchant of the day", "Enchant a piece.", objective_kind::ENCHANT, 0, 1, 1_200, 2_400, 0, 0, 40, false, true),
-    diaria(636, "Cellar of the day", "Complete a dungeon (Cellar or Cavern).", objective_kind::DUNGEON, 0, 1, 2_000, 4_000, 0, 0, 40, false, false),
+    diaria(636, "Cellar of the day", "Complete a dungeon (Cellar or Cavern).", objective_kind::DUNGEON, 0, 1, 2_000, 20_000, 0, 0, 40, false, false),
     diaria(637, "Chase of the day", "Defeat the boss of the Hunt.", objective_kind::RAID, 0, 1, 3_200, 6_400, 0, 0, 40, false, true),
     diaria(638, "Boss of the day", "Defeat a field boss on the island (the map shows where).", objective_kind::KILL, ALVO_QUALQUER_CHEFE, 1, 4_000, 40_000, item_id::GREATER_HEAL, 6, 48, true, false),
 
@@ -1463,7 +1498,7 @@ pub const QUESTS: &[QuestDef] = &[
     diaria(642, "Hunt of the day", "Defeat 70 winged beasts on the island.", objective_kind::KILL, 0, 70, 2_300, 5_100, item_id::GREATER_HEAL, 6, 60, true, false),
     diaria(643, "To work", "Create 1 piece of gear in Craft (the HUD button).", objective_kind::CRAFT, 0, 1, 1_540, 3_070, item_id::GREATER_MANA, 5, 60, false, false),
     diaria(644, "Hot forge", "Try refining a piece once at the Forge (the HUD button or the Blacksmith).", objective_kind::REFINE, 0, 1, 1_540, 3_070, item_id::GREATER_MANA, 5, 60, false, false),
-    diaria(646, "Cellar of the day", "Complete a dungeon (Cellar or Cavern).", objective_kind::DUNGEON, 0, 1, 3_200, 6_400, 0, 0, 60, false, false),
+    diaria(646, "Cellar of the day", "Complete a dungeon (Cellar or Cavern).", objective_kind::DUNGEON, 0, 1, 3_200, 32_000, 0, 0, 60, false, false),
     diaria(648, "Boss of the day", "Defeat a field boss on the island (the map shows where).", objective_kind::KILL, ALVO_QUALQUER_CHEFE, 1, 6_400, 64_000, item_id::GREATER_HEAL, 8, 70, true, false),
     QuestDef { id: 865, title: "Wardens of the Clouds", desc: "Defeat 40 winged ones on Skyreach and return to the Master. Contract available every ten minutes.", obj_kind: objective_kind::KILL, obj_target: 0, obj_count: 40, reward_cobre: 1_900, reward_xp: 110_000, reward_item: item_id::GREATER_HEAL, reward_item_qty: 5, min_level: 60, repeatable: true, cooldown_secs: 600, ..mestre() },
     QuestDef { id: 866, title: "Stone for the bells", desc: "Break 25 rocks on the sky islands. The Bellspire needs new stone.", obj_kind: objective_kind::GATHER, obj_target: alvo_de_coleta::PEDRA, obj_count: 25, reward_cobre: 1_600, reward_xp: 90_000, reward_item: item_id::na_cor(item_id::STEEL, 4), reward_item_qty: 8, min_level: 60, repeatable: true, cooldown_secs: 600, ..mestre() },

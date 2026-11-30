@@ -144,6 +144,15 @@ impl Diarias {
         let p = Self::painel();
         estilo::painel(p);
         estilo::texto(p.x + u(18.0), p.y + u(32.0), "Dailies", 22, estilo::OURO);
+        // What they are for (tester, 30/11/2026: "the XP and copper of the
+        // dailies are irrelevant"): the potions.
+        estilo::texto(
+            p.x + u(130.0),
+            p.y + u(32.0),
+            "Potions are the prize · boss and dungeons also pay XP",
+            13,
+            estilo::OURO,
+        );
         let ilha = c
             .zona
             .and_then(shared::terreno::def_da_zona)

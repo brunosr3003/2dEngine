@@ -85,6 +85,10 @@ pub mod chave {
     /// primeira quest tem que ser um tutorial de fazer a quest, que é clicar
     /// ali na esquerda, com aquela tela preta igual os outros tutoriais".
     pub const RASTREADOR_HISTORIA: u16 = 113;
+    /// Menu rows: Dailies and Bag; the sheet's "About rebirth".
+    pub const MENU_DIARIAS: u16 = 114;
+    pub const MENU_BOLSA: u16 = 115;
+    pub const SOBRE_RENASCER: u16 = 116;
     // 110 era `MENU_MINHA_ILHA`, a linha "My Island" do Menu: saiu em
     // 15/11/2026 com a Minha Ilha. Nao reusar.
 }

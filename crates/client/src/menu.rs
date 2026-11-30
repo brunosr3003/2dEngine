@@ -407,6 +407,8 @@ impl Menu {
                     // O foco do tutorial anda ate' aqui: "Menu > Ficha".
                     match l.0 {
                         Item::Ficha => crate::foco::marca(crate::foco::chave::MENU_FICHA, r),
+                        Item::Diarias => crate::foco::marca(crate::foco::chave::MENU_DIARIAS, r),
+                        Item::Bolsa => crate::foco::marca(crate::foco::chave::MENU_BOLSA, r),
                         Item::Habilidades => crate::foco::marca(crate::foco::chave::MENU_SKILLS, r),
                         Item::IlhaMagica => {
                             crate::foco::marca(crate::foco::chave::MENU_ILHA_MAGICA, r)

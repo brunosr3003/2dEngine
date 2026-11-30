@@ -9211,8 +9211,11 @@ impl GameWorld {
             ClientMessage::Teleportar { x, z } => self.handle_teleportar(id, Vec2::new(x, z)),
             ClientMessage::Tutorial { acao } => {
                 // Passo tutorial de INTERFACE (ligar o auto, mexer na barra):
-                // so' o cliente ve' o gesto, e nada aqui da' vantagem.
-                self.passo_de_tutorial(id, acao);
+                // so' o cliente ve' o gesto, e nada aqui da' vantagem. The
+                // ones the server counts itself are not taken on faith.
+                if !shared::quests::tutorial::do_servidor(acao) {
+                    self.passo_de_tutorial(id, acao);
+                }
             }
             ClientMessage::ShopSell { inv_slot } => {
                 self.handle_shop_sell(id, inv_slot as usize);
@@ -16208,6 +16211,38 @@ impl GameWorld {
                 if lista.is_empty() { "nenhum" } else { &lista }
             ),
         );
+        self.passo_de_tutorial(sid, shared::quests::tutorial::SALVAGE);
+    }
+
+    /// The story's spare grey piece (`historia::PASSO_DA_PECA_DE_TREINO`),
+    /// bound: something to salvage on the next step, and nothing to sell. A
+    /// full bag sends it to the Mail.
+    fn dar_peca_de_treino(s: &mut Session) {
+        let Some(r) = crate::recipes::all()
+            .into_iter()
+            .filter(|r| {
+                r.roll_instance
+                    && r.output_qty == 1
+                    && r.tier == 1
+                    && (shared::receitas::PRIMEIRO_ID..shared::receitas::FIM_DOS_IDS).contains(&r.id)
+            })
+            .min_by_key(|r| (r.output_item_level, r.id))
+        else {
+            return;
+        };
+        let tpl = crate::economy::item_template_of(r.output_item_id);
+        let Some(mut inst) =
+            shared::ItemInstance::roll_em(tpl, r.output_item_level, 1, 1, || fastrand::f32())
+        else {
+            return;
+        };
+        inst.vinculado = true;
+        if add_to_inventory(&mut s.inventory, r.output_item_id, 1, Some(inst)) {
+            s.inventory_dirty = true;
+        } else {
+            let quando = (now_ms() / 1000) as i64;
+            s.dungeon.postar(r.output_item_id, 1, Some(inst), 2, quando);
+        }
     }
 
     fn handle_craft(&mut self, sid: SessionId, recipe_id: u16) {
@@ -16564,6 +16599,9 @@ impl GameWorld {
                     add_to_inventory(&mut s.inventory, item, qtd as u32, None);
                     s.inventory_dirty = true;
                 }
+            }
+            if feito.id == shared::historia::PASSO_DA_PECA_DE_TREINO {
+                Self::dar_peca_de_treino(s);
             }
             // THE SLOOP (docs/NAVEGACAO.md): leaving the first island gives
             // the first ship — once, and never to someone who has one.

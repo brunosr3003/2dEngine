@@ -55,6 +55,9 @@ Nov 20, 2026 — New ships and naval PvP
 - Fixed: the automatic fight, the Attack button and target switching no longer pick your own islet's defenders, walls, gates or cannons.
 - Islet walls rebuilt as a little castle on the map's own block grid: square towers at every corner, merlons on the outer edge, a gatehouse with two towers and a plank door. Wooden palisade, stone, then dark stone as they level up; a broken stretch falls to rubble.
 - The Full Blue Set offer is now 5.00.
+- New story steps on the Glacier teach what was hidden: Salvage (you get a spare grey piece to salvage from your bag), the daily board, and rebirth.
+- Dailies: the small contracts now pay their potions only; the boss of the day and the dungeon contracts pay the XP (the dungeon ones more than before).
+- Character sheet: new About rebirth button, at any level. Rebirth keeps all your gear, gold, pets and mounts, and no piece has a level to wear.
 
 Nov 13, 2026 — Clans, PK modes and the Prime Merchant
 

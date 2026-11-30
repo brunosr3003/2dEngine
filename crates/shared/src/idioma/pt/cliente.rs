@@ -2290,6 +2290,10 @@ pub const VERBETES: &[(&str, &str)] = &[
     ("More with the content's level and the chest's color", "Mais com o nível do conteúdo e a cor do baú"),
     // ─────────────────────────── rebirth (15/11/2026) ───────────────────────────
     ("Rebirth {}?", "Renascimento {}?"),
+    ("Rebirth, at level 100", "Renascimento, no nível 100"),
+    ("About rebirth", "Sobre o renascimento"),
+    ("No piece has a level to wear: your best gear works from level 1.", "Nenhuma peça tem nível pra usar: seu melhor equipamento funciona desde o nível 1."),
+    ("Potions are the prize · boss and dungeons also pay XP", "O prêmio são as poções · chefe e dungeons também dão XP"),
     ("Resets: back to level 1, and your attribute points (their Energy is refunded).", "Zera: volta ao nível 1, e os seus pontos de atributo (a Energia deles é devolvida)."),
     ("Keeps: items and gear, gold, TP, pets, mounts, proficiencies, story, skill tiers.", "Mantém: itens e equipamento, ouro, TP, pets, montarias, proficiências, história, tiers de skill."),
     ("Gains: +5% to every attribute for good (+{}% in total).", "Ganha: +5% em todos os atributos para sempre (+{}% no total)."),

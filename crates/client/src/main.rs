@@ -3461,6 +3461,18 @@ impl Jogo {
                                 self.fecha_paineis();
                                 self.evolucao_skills.abrir(self.conjunto_equipado());
                             }
+                            t::SALVAGE => {
+                                self.fecha_paineis();
+                                self.bolsa.abrir();
+                            }
+                            t::DIARIAS => {
+                                self.fecha_paineis();
+                                self.abrir_diarias();
+                            }
+                            t::RENASCIMENTO => {
+                                self.fecha_paineis();
+                                self.ficha_ui.abrir();
+                            }
                             _ => {}
                         }
                         self.foco_tutorial = Some((quest_id, get_time()));
@@ -4083,6 +4095,12 @@ impl Jogo {
             t::MAPA_IR => &[c::MAPA_IR, c::MINIMAPA],
             t::PONTO_ATRIBUTO => &[c::FICHA_MAIS, c::MENU_FICHA, c::MENU],
             t::EVOLUIR_SKILL => &[c::SKILL_EVOLUIR, c::MENU_SKILLS, c::MENU],
+            // In the open bag the hand stays free: a hole over one piece
+            // would force salvaging THAT one.
+            t::SALVAGE if self.bolsa.aberta => return,
+            t::SALVAGE => &[c::MENU_BOLSA, c::MENU],
+            t::DIARIAS => &[c::MENU_DIARIAS, c::MENU],
+            t::RENASCIMENTO => &[c::SOBRE_RENASCER, c::MENU_FICHA, c::MENU],
             // Os COLONIA_* (a Minha Ilha) sairam em 15/11/2026: nenhum passo
             // pede mais a ilha.
             // COLETA_ENERGIA e COLONIA_MURAL se fazem no MUNDO: escurecer a
@@ -4091,6 +4109,12 @@ impl Jogo {
             _ => return,
         };
         foco::pede(caminho);
+    }
+
+    /// Menu › Dailies, and the story step that asks to open it.
+    fn abrir_diarias(&mut self) {
+        self.diarias.abrir();
+        self.tutorial(shared::quests::tutorial::DIARIAS);
     }
 
     /// O jogador fez a acao de um passo TUTORIAL: avisa o servidor — so' se
@@ -4846,7 +4870,7 @@ impl Jogo {
                 self.missoes.alterna_diario();
             }
             Item::TodasMissoes => self.menu_missoes.abrir(),
-            Item::Diarias => self.diarias.abrir(),
+            Item::Diarias => self.abrir_diarias(),
             Item::Craft => self.craft.abrir(),
             Item::Combinar => self.craft.abrir_combinar(),
             Item::IlhaMagica => {
@@ -6283,6 +6307,9 @@ impl Jogo {
                 match d.obj_target {
                     t::POCAO_LIMIAR => self.config_barra.abrir(Some(0)),
                     t::MAPA_IR => self.mapa.abrir(),
+                    t::SALVAGE => self.bolsa.abrir(),
+                    t::DIARIAS => self.abrir_diarias(),
+                    t::RENASCIMENTO => self.ficha_ui.abrir(),
                     t::PONTO_ATRIBUTO | t::EVOLUIR_SKILL => {
                         // O servidor decide: sem energia leva ao cristal;
                         // com saldo devolve TUTORIAL para abrir o painel.
@@ -8501,7 +8528,7 @@ impl Jogo {
                 Some(hud::Topo::Missoes) => self.abrir_diario(),
                 Some(hud::Topo::Diarias) => {
                     self.fecha_paineis();
-                    self.diarias.abrir();
+                    self.abrir_diarias();
                 }
                 Some(hud::Topo::Grupo) => self.chat.push("Party: coming soon.".into()),
                 Some(hud::Topo::Avisos) => self.chat.push("Notices: nothing new.".into()),
@@ -8859,6 +8886,9 @@ impl Jogo {
             );
             if let Some(pedido) = pedido {
                 self.envia(pedido);
+            }
+            if std::mem::take(&mut self.ficha_ui.viu_renascimento) {
+                self.tutorial(shared::quests::tutorial::RENASCIMENTO);
             }
             if std::mem::take(&mut self.ficha_ui.buscar_energia) {
                 self.buscar_energia();

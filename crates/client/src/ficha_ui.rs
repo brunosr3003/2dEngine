@@ -42,6 +42,10 @@ pub struct FichaUi {
     pub renascimentos: u32,
     /// The rebirth confirmation window is open.
     confirmar_renascer: bool,
+    /// The same window as an explanation, before level 100.
+    sobre_renascer: bool,
+    /// "About rebirth" was opened: the story's step. Consumed by `main`.
+    pub viu_renascimento: bool,
     /// The PATH TREE has free points (`arvore_ui`): the red dot on PATHS.
     pub caminhos_livres: bool,
     /// The PATHS button was tapped: `main` closes the sheet and opens the
@@ -61,6 +65,7 @@ impl FichaUi {
         self.aberta = false;
         self.confirmar_reset = false;
         self.confirmar_renascer = false;
+        self.sobre_renascer = false;
         self.prof_selecionada = None;
     }
 
@@ -150,7 +155,7 @@ impl FichaUi {
         arma_equipada: Option<u16>,
     ) -> Option<ClientMessage> {
         // The rebirth window sits over the sheet and takes every tap.
-        let modal = self.confirmar_renascer;
+        let modal = self.confirmar_renascer || self.sobre_renascer;
         let pedido = self.desenha_ficha(nome, nivel, xp, mult_xp, stats, arma_equipada, !modal);
         if modal {
             return self.desenha_confirmacao_renascer();
@@ -181,13 +186,18 @@ impl FichaUi {
         estilo::texto_forte(
             x,
             r.y + 40.0 * f,
-            &format!("Rebirth {n}?"),
+            &if self.sobre_renascer {
+                shared::idioma::tr("Rebirth, at level 100").into_owned()
+            } else {
+                format!("Rebirth {n}?")
+            },
             22,
             estilo::OURO,
         );
         let mut linhas: Vec<(String, Color)> = vec![
             ("Resets: back to level 1, and your attribute points (their Energy is refunded).".into(), estilo::VERMELHO),
             ("Keeps: items and gear, gold, TP, pets, mounts, proficiencies, story, skill tiers.".into(), estilo::TEXTO),
+            ("No piece has a level to wear: your best gear works from level 1.".into(), estilo::TEXTO),
             (format!("Gains: +5% to every attribute for good (+{}% in total).", rn::bonus_em_pct(n)), estilo::VERDE),
             (format!("Plus {} Rebirth Essence and the rebirth chest: Darksteel, a crafting key, materials.", rn::essencia_do_renascimento(n)), estilo::VERDE),
             (format!("Leveling gets slower after each rebirth: XP ÷{:.2}.", rn::divisor_de_renascimento(n)), estilo::SUAVE),
@@ -220,6 +230,16 @@ impl FichaUi {
         let bw = (w - 60.0 * f) * 0.5;
         let bh = 46.0 * f;
         let by = r.y + r.h - 22.0 * f - bh;
+        // Only explaining: one button, and nothing to confirm.
+        if self.sobre_renascer {
+            let ok = Rect::new(r.center().x - bw * 0.5, by, bw, bh);
+            estilo::botao(ok, "Close", estilo::estado_de(ok, false, false), true);
+            let m = Vec2::from(mouse_position());
+            if crate::foco::clique() && (ok.toca(m) || !r.toca(m)) {
+                self.sobre_renascer = false;
+            }
+            return None;
+        }
         let cancelar = Rect::new(x, by, bw, bh);
         let renascer = Rect::new(cancelar.x + bw + 12.0 * f, by, bw, bh);
         estilo::botao(
@@ -350,6 +370,18 @@ impl FichaUi {
                 estilo::SUAVE
             },
         );
+        // ABOUT REBIRTH, at any level before the cap: what it keeps has to be
+        // known from the start (tester, 30/11/2026).
+        if !shared::renascimento::pode_renascer(nivel) {
+            let b = Rect::new(p.x + p.w - 232.0 * f, p.y + 82.0 * f, 210.0 * f, 26.0 * f);
+            crate::foco::marca(crate::foco::chave::SOBRE_RENASCER, b);
+            estilo::botao(b, "About rebirth", estilo::estado_de(b, false, false), false);
+            if clique && b.toca(mouse) {
+                self.sobre_renascer = true;
+                self.viu_renascimento = true;
+                return None;
+            }
+        }
         // REBIRTH at the cap (`shared::renascimento::pode_renascer`, on the
         // internal level): opens the confirmation.
         if shared::renascimento::pode_renascer(nivel) {
