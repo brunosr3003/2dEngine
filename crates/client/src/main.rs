@@ -8695,6 +8695,9 @@ impl Jogo {
             if let Some(pedido) = self.ilha_ui.pilula(&z, &self.world) {
                 self.envia(ClientMessage::Navio { pedido });
             }
+            if ilha_ui::botao_do_portal(&z, &self.world) {
+                self.envia(ClientMessage::AbrirPortal);
+            }
             let bonus = self
                 .arvore_ui
                 .estado
@@ -9504,9 +9507,13 @@ impl Jogo {
         // O Capitao nao leva mais pra propria ilha: ela virou painel, e abre
         // pelo Menu de qualquer lugar. `false` tira a linha "My Island" da
         // lista de destinos.
-        match self.viagem.desenha(false) {
+        // The last row: my clan's islet (01/12/2026), from any town portal.
+        match self.viagem.desenha(ilha_ui::meu_cla_tem_ilhota() && !mar_ui::no_mar()) {
             Some(viagem_ui::Escolha::Ilha(ilha)) => self.envia(ClientMessage::Viajar { ilha }),
-            Some(viagem_ui::Escolha::MinhaIlha) | None => {}
+            Some(viagem_ui::Escolha::MinhaIlha) => self.envia(ClientMessage::Navio {
+                pedido: shared::navio::PedidoNavio::IrParaIlhaDoCla,
+            }),
+            None => {}
         }
         // TERRITORIES phase 4: the Governor's / Farmer's panel.
         let pedido_ilha = {

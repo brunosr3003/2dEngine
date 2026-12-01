@@ -198,6 +198,7 @@ impl GameWorld {
             PedidoNavio::Habilidade { id } => self.habilidade_do_navio(sid, id),
             PedidoNavio::AbrirTesouro => self.abrir_tesouro(sid),
             PedidoNavio::AtravessarPortao => self.atravessar_portao(sid),
+            PedidoNavio::InvocarNavio => self.invocar_navio_no_cais(sid),
             p @ (PedidoNavio::PegarFrete { .. } | PedidoNavio::AbandonarFrete) => {
                 self.handle_frete(sid, p)
             }

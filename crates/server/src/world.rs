@@ -16936,6 +16936,10 @@ impl GameWorld {
     /// Near this town's ISLAND PORTAL (`shared::portal_ilhas`)? The door of
     /// every trip between islands since 17/11/2026.
     pub(crate) fn perto_do_portal(&self, sid: SessionId) -> bool {
+        // The portal on my clan's islet (01/12/2026).
+        if self.no_mar() {
+            return self.no_portal_da_ilhota(sid);
+        }
         let (Some(eu), Some((portal, _))) = (
             self.pos_do_jogador(sid),
             shared::portal_ilhas::da_zona(&self.zona),
@@ -16982,6 +16986,12 @@ impl GameWorld {
         // the story's own "Reach level 20" step (`historia::TRAVA_DO_BARCO`)
         // comes first — and a reset character, story done, travels anywhere.
         let mut destinos = shared::viagem::destinos_do_portal(&self.zona, indice, &no_ar);
+        // From the clan's islet every trip is free (`handle_viajar`).
+        if self.no_mar() {
+            for d in destinos.iter_mut() {
+                d.preco = 0;
+            }
+        }
         // The story's own trip is free (`handle_viajar`): the button says so.
         if let Some(alvo) = self.ilha_da_viagem_da_historia(sid) {
             for d in destinos.iter_mut().filter(|d| d.ilha as usize == alvo) {
@@ -17068,7 +17078,8 @@ impl GameWorld {
         // island) stays free: the auto quest boards through this menu, and
         // a new player without copper must never be stuck on the story.
         let da_historia = self.ilha_da_viagem_da_historia(sid) == Some(i);
-        let preco = if da_historia {
+        // From the clan's own islet the portal is free.
+        let preco = if da_historia || self.no_mar() {
             0
         } else {
             shared::viagem::preco_do_portal(&self.zona, i)

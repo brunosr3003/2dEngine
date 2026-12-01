@@ -405,6 +405,32 @@ pub fn custo(t: usize, n: u8) -> (Vec<(u16, u32)>, u64) {
 }
 
 /// Where a held islet's Governor and Farmer stand: beside the heart.
+/// THE ISLET'S PORTAL (owner, 01/12/2026: stuck on his islet after a relog
+/// with no ship): by the heart, opposite the chest; the clan that holds the
+/// islet takes the Island Portal's trips from it.
+pub fn pos_do_portal_da_ilhota(centro: glam::Vec2) -> glam::Vec2 {
+    centro + glam::Vec2::new(0.0, -4.5)
+}
+
+/// THE ISLET'S DOCK: on the beach straight out of the gate, where anyone
+/// summons their own ship. The last land point along the gate's axis.
+pub fn pos_do_cais(l: &Lugar) -> glam::Vec2 {
+    let dir = glam::Vec2::from_angle(angulo_do_segmento(segmento_do_portao(l.fase)));
+    let mut p = l.centro + dir * (raio_da_muralha(l.porte) + 6.0);
+    let mut ultimo = p;
+    for _ in 0..200 {
+        if crate::mar::altura(p.x, p.y) <= crate::terreno::NIVEL_DO_MAR {
+            break;
+        }
+        ultimo = p;
+        p += dir;
+    }
+    ultimo
+}
+
+/// How near the dock or the portal one must stand to use them, units.
+pub const ALCANCE_DO_CAIS: f32 = 5.0;
+
 pub fn pos_do_governador(centro: glam::Vec2) -> glam::Vec2 {
     centro + glam::Vec2::new(4.5, 0.0)
 }

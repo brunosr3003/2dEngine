@@ -1799,6 +1799,9 @@ pub enum PedidoNavio {
     /// TERRITORIES: by my clan's gate in war hours, to its other side.
     /// Appended.
     AtravessarPortao,
+    /// At an islet's DOCK: my ship comes to me there and I board it.
+    /// Appended.
+    InvocarNavio,
 }
 
 /// The ship's state, for the Captain's buttons and the hull bar.

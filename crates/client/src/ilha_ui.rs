@@ -52,8 +52,56 @@ fn doaveis() -> Vec<u16> {
     v
 }
 
-/// The held islet of MY clan whose Governor or Farmer I stand by:
-/// (islet, Governor?).
+/// Ashore at an islet's dock.
+fn no_cais(w: &crate::world::World) -> bool {
+    let Some(l) = crate::mar_ui::lugar_aqui(w) else {
+        return false;
+    };
+    if tr::e_forte(l.k) {
+        return false;
+    }
+    let Some(eu) = w.self_id.and_then(|id| w.ents.get(&id)) else {
+        return false;
+    };
+    let p = ::glam::Vec2::new(eu.render_pos.x, eu.render_pos.y);
+    p.distance(tr::pos_do_cais(&l)) <= tr::ALCANCE_DO_CAIS
+}
+
+/// At the portal of an islet my clan holds.
+pub fn no_portal_do_cla(w: &crate::world::World) -> bool {
+    let Some(l) = crate::mar_ui::lugar_aqui(w) else {
+        return false;
+    };
+    let Some(dono) = crate::mar_ui::dono_da_ilhota(l.k) else {
+        return false;
+    };
+    if dono.tag.is_empty() || Some(dono.tag.as_str()) != crate::mapa::minha_tag_de_cla().as_deref() {
+        return false;
+    }
+    let Some(eu) = w.self_id.and_then(|id| w.ents.get(&id)) else {
+        return false;
+    };
+    let p = ::glam::Vec2::new(eu.render_pos.x, eu.render_pos.y);
+    p.distance(tr::pos_do_portal_da_ilhota(l.centro)) <= tr::ALCANCE_DO_CAIS
+}
+
+/// The button by the islet portal ("Island Portal"); `true` when tapped.
+pub fn botao_do_portal(z: &crate::hud_layout::Zonas, w: &crate::world::World) -> bool {
+    if !no_portal_do_cla(w) {
+        return false;
+    }
+    crate::ui::botao(ret_da_pilula(z), "Island Portal", true)
+}
+
+/// Does my clan hold an islet (the travel menu's "Clan islet" row)?
+pub fn meu_cla_tem_ilhota() -> bool {
+    let Some(minha) = crate::mapa::minha_tag_de_cla() else {
+        return false;
+    };
+    (0..shared::mar::ilhotas().len() as u8)
+        .any(|k| crate::mar_ui::dono_da_ilhota(k).is_some_and(|d| !d.tag.is_empty() && d.tag == minha))
+}
+
 /// By my clan's gate while it is shut (war hours): `Some(inside?)`.
 fn no_meu_portao(w: &crate::world::World) -> Option<bool> {
     let l = crate::mar_ui::lugar_aqui(w)?;
@@ -71,6 +119,8 @@ fn no_meu_portao(w: &crate::world::World) -> Option<bool> {
         .then(|| tr::norma_do_castelo(p - l.centro) < tr::raio_da_muralha(l.porte))
 }
 
+/// The held islet of MY clan whose Governor or Farmer I stand by:
+/// (islet, Governor?).
 fn npc_perto(w: &crate::world::World) -> Option<(u8, bool)> {
     let l = crate::mar_ui::lugar_aqui(w)?;
     let eu = w.ents.get(&w.self_id?)?;
@@ -157,6 +207,14 @@ impl IlhaUi {
     /// at the tapped NPC, closes it on walking away. The only pill left is
     /// by an ENEMY Governor (plunder / declare war).
     pub fn pilula(&mut self, z: &crate::hud_layout::Zonas, w: &crate::world::World) -> Option<PedidoNavio> {
+        // At an islet's DOCK (any islet): summon my ship and board it.
+        if no_cais(w) {
+            let r = ret_da_pilula(z);
+            if crate::ui::botao(r, "Summon my ship", true) {
+                return Some(PedidoNavio::InvocarNavio);
+            }
+            return None;
+        }
         // By my clan's SHUT gate (war hours): the clan's passage.
         if let Some(dentro) = no_meu_portao(w) {
             let r = ret_da_pilula(z);

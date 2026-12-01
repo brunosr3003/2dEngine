@@ -134,14 +134,14 @@ impl ViagemUi {
             estilo::texto_forte(
                 r.x + 14.0 * f,
                 r.y + 26.0 * f,
-                "My Island",
+                "Clan islet",
                 17,
                 estilo::OURO,
             );
             estilo::texto(
                 r.x + 14.0 * f,
                 r.y + 50.0 * f,
-                "Sua colônia · rende sozinha enquanto você navega",
+                "Your clan's castle · free, with a short cooldown",
                 13,
                 estilo::SUAVE,
             );
@@ -151,7 +151,7 @@ impl ViagemUi {
                 124.0 * f,
                 40.0 * f,
             );
-            estilo::botao(b, "Ir", estilo::estado_de(b, false, false), true);
+            estilo::botao(b, "Go", estilo::estado_de(b, false, false), true);
             if clicou && b.toca(m) {
                 escolha = Some(Escolha::MinhaIlha);
             }

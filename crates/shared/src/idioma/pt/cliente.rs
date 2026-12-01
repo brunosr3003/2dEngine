@@ -2960,4 +2960,7 @@ pub const VERBETES: &[(&str, &str)] = &[
     ("Tap to skip ›", "Toque pra pular ›"),
     ("Seven islands to explore", "Sete ilhas pra explorar"),
     ("Your own ship: naval battles and pirates", "Seu próprio navio: batalhas navais e piratas"),
+    ("Summon my ship", "Invocar meu navio"),
+    ("Clan islet", "Ilhota do clã"),
+    ("Your clan's castle · free, with a short cooldown", "O castelo do seu clã · grátis, com uma recarga curta"),
 ];

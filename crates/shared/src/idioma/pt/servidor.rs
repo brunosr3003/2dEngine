@@ -937,4 +937,8 @@ pub const VERBETES: &[(&str, &str)] = &[
     ("Only the clan that holds it passes this gate.", "Só o clã dono passa por este portão."),
     ("You slip out through your gate.", "Você sai pelo seu portão."),
     ("You slip in through your gate.", "Você entra pelo seu portão."),
+    ("Walk to the islet's dock to summon your ship.", "Vá até o cais da ilhota pra invocar seu navio."),
+    ("Your ship is damaged: repair it with a Harbour Captain.", "Seu navio está avariado: conserte com um Capitão do Porto."),
+    ("The ship could not come to the dock.", "O navio não conseguiu chegar ao cais."),
+    ("Your ship comes to the dock. You board it.", "Seu navio chega ao cais. Você embarca."),
 ];

@@ -3693,6 +3693,7 @@ fn nucleo(n: u8, base: Vec3, anel: &[Vec3], minha: Option<&str>, t: f32) {
     // Its settlement, by village level (`vila_ilhota`), and its whole wall.
     crate::vila_ilhota::desenha(n, base.y);
     muralha_inteira(n, base.y);
+    cais_e_portal(n, base.y, t);
     {
         {
             let base = &base;
@@ -3929,6 +3930,52 @@ pub async fn previa_muralha() {
                 next_frame().await;
             }
         }
+    }
+}
+
+/// The islet's DOCK (every sea islet: a pier from the beach out over the
+/// water, where anyone summons their ship) and, on a held islet, its PORTAL
+/// by the heart (`territorio::pos_do_portal_da_ilhota`).
+fn cais_e_portal(k: u8, chao: f32, t: f32) {
+    use shared::territorio as tr;
+    let Some(l) = tr::lugar(k) else {
+        return;
+    };
+    if let Some(o) = olho() {
+        if vec2(o.x, o.z).distance(vec2(l.centro.x, l.centro.y)) > 300.0 {
+            return;
+        }
+    }
+    let eu = olho().map(|o| vec2(o.x, o.z));
+    if !tr::e_forte(k) {
+        let c = tr::pos_do_cais(&l);
+        let dir = ::glam::Vec2::from_angle(tr::angulo_do_segmento(tr::segmento_do_portao(l.fase)));
+        let yaw = dir.y.atan2(dir.x);
+        let mar = shared::terreno::NIVEL_DO_MAR;
+        let topo = mar.max(shared::mar::altura(c.x, c.y)) + 0.35;
+        let madeira = Color::from_rgba(150, 108, 66, 255);
+        let escura = Color::from_rgba(92, 64, 38, 255);
+        // Planks from the beach 8 u out, posts into the water.
+        for i in 0..8 {
+            let p = c + dir * (i as f32 + 0.5);
+            let cor = if i % 2 == 0 { madeira } else { Color::from_rgba(138, 98, 60, 255) };
+            caixa(vec3(p.x, topo, p.y), vec3(0.5, 0.08, 1.4), yaw, cor);
+            if i % 3 == 1 {
+                for s in [-1.0f32, 1.0] {
+                    let q = p + ::glam::Vec2::new(-dir.y, dir.x) * 1.3 * s;
+                    caixa(vec3(q.x, topo - 0.6, q.y), vec3(0.15, 0.75, 0.15), yaw, escura);
+                }
+            }
+        }
+        // A mooring post with a lantern at the end.
+        let fim = c + dir * 8.0;
+        caixa(vec3(fim.x, topo + 0.7, fim.y), vec3(0.18, 0.7, 0.18), yaw, escura);
+        caixa(vec3(fim.x, topo + 1.5, fim.y), vec3(0.22, 0.15, 0.22), yaw, Color::from_rgba(255, 200, 90, 255));
+    }
+    if crate::mar_ui::dono_da_ilhota(k).is_some() {
+        let p = tr::pos_do_portal_da_ilhota(l.centro);
+        let perto = eu.is_some_and(|e| e.distance(vec2(p.x, p.y)) < 8.0);
+        crate::portal_ilhas_ui::desenha(vec3(p.x, chao, p.y), perto, t);
     }
 }
 

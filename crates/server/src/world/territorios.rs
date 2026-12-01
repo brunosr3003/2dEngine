@@ -1034,6 +1034,83 @@ impl GameWorld {
         de
     }
 
+    /// At an islet's dock (`territorio::pos_do_cais`): my equipped ship comes
+    /// to the water there and I board it. Anyone, on any islet — the way off
+    /// for someone ashore without a ship (a relog leaves the ship behind).
+    pub(crate) fn invocar_navio_no_cais(&mut self, sid: SessionId) {
+        use shared::territorio as tr;
+        if !self.no_mar() {
+            return;
+        }
+        let Some(s) = self.sessions.get(&sid).filter(|s| s.logged_in) else {
+            return;
+        };
+        let Some(t) = s.em_terra else {
+            return;
+        };
+        if s.downed {
+            return;
+        }
+        let Some(l) = tr::lugar(t.ilhota) else {
+            return;
+        };
+        let cais = tr::pos_do_cais(&l);
+        if self.pos_do_jogador(sid).is_none_or(|p| p.distance(cais) > tr::ALCANCE_DO_CAIS) {
+            self.avisa_missao(sid, "Walk to the islet's dock to summon your ship.".into());
+            return;
+        }
+        let Some((_, d)) = self.navio_equipado(sid) else {
+            self.avisa_missao(sid, "You have no ship. Put one in the Ship slot of your equipment.".into());
+            return;
+        };
+        if !shared::navio::pode_zarpar(&d) {
+            self.avisa_missao(sid, "Your ship is damaged: repair it with a Harbour Captain.".into());
+            return;
+        }
+        // My ship still at anchor elsewhere goes: one hull per captain.
+        if let Some(e) = t.navio {
+            if self.ecs.contains(e) {
+                if let Ok(n) = self.ecs.get::<&NetId>(e) {
+                    self.removed_this_tick.push(n.0);
+                }
+                let _ = self.ecs.despawn(e);
+            }
+        }
+        if let Some(s) = self.sessions.get_mut(&sid) {
+            s.em_terra = None;
+            s.rota.limpa();
+            let _ = s.handle.to_client.send(ServerMessage::EmTerra { ilhota: None });
+        }
+        if !self.lancar_navio(sid, None) {
+            if let Some(s) = self.sessions.get_mut(&sid) {
+                s.em_terra = Some(super::conves::EmTerra { ilhota: t.ilhota, navio: None });
+                let _ = s.handle.to_client.send(ServerMessage::EmTerra { ilhota: Some(t.ilhota) });
+            }
+            self.avisa_missao(sid, "The ship could not come to the dock.".into());
+            return;
+        }
+        self.send_chat_to(sid, "Your ship comes to the dock. You board it.");
+    }
+
+    /// Is `sid` at the portal of an islet its clan holds?
+    pub(crate) fn no_portal_da_ilhota(&self, sid: SessionId) -> bool {
+        use shared::territorio as tr;
+        let Some(s) = self.sessions.get(&sid) else {
+            return false;
+        };
+        let Some(t) = s.em_terra else {
+            return false;
+        };
+        let do_cla = s.cla_id != 0 && self.territorios.get(&t.ilhota).is_some_and(|d| d.cla_id == s.cla_id);
+        let Some(l) = tr::lugar(t.ilhota) else {
+            return false;
+        };
+        do_cla
+            && self
+                .pos_do_jogador(sid)
+                .is_some_and(|p| p.distance(tr::pos_do_portal_da_ilhota(l.centro)) <= tr::ALCANCE_DO_CAIS)
+    }
+
     /// War hours on territory `k`: its war window or its siege window open.
     pub(crate) fn em_guerra(&self, k: u8) -> bool {
         self.guerra_aberta(k).is_some() || self.cercos_abertos.contains(&k)

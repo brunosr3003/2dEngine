@@ -309,6 +309,24 @@ mod testes {
         }
     }
 
+    /// Every sea islet's dock sits on land with the sea right ahead, out of
+    /// the castle; its portal stays clear of the buildings.
+    #[test]
+    fn o_cais_fica_na_praia_e_o_portal_livre() {
+        for k in 0..crate::mar::ilhotas().len() as u8 {
+            let l = tr::lugar(k).unwrap();
+            let c = tr::pos_do_cais(&l);
+            let dir = Vec2::from_angle(tr::angulo_do_segmento(tr::segmento_do_portao(l.fase)));
+            assert!(crate::mar::altura(c.x, c.y) > crate::terreno::NIVEL_DO_MAR, "islet {k}: dock in the water");
+            let frente = c + dir * 3.0;
+            assert!(crate::mar::altura(frente.x, frente.y) <= crate::terreno::NIVEL_DO_MAR, "islet {k}: no sea ahead");
+            assert!(tr::norma_do_castelo(c - l.centro) > tr::raio_da_muralha(l.porte), "islet {k}: dock inside");
+            for vila in 1..=4 {
+                assert!(!dentro_de_predio(&l, vila, true, tr::pos_do_portal_da_ilhota(l.centro)), "islet {k}");
+            }
+        }
+    }
+
     /// The heart's ring and the main street stay free at every level, so
     /// the claim, the Governor and the way in are never walled off; and a
     /// house does block.
