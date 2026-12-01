@@ -186,6 +186,7 @@ mod ui;
 mod vegetacao;
 mod vila_ilhota;
 mod castelo;
+mod telas_carga;
 mod viagem_ui;
 mod vox;
 mod world;
@@ -961,6 +962,16 @@ async fn main() {
     #[cfg(debug_assertions)]
     if std::env::var("MMO_PREVIA_MAPA").is_ok() {
         mapa::previa().await;
+        return;
+    }
+    #[cfg(debug_assertions)]
+    if std::env::var("MMO_PREVIA_CARGA").is_ok() {
+        telas_carga::previa().await;
+        return;
+    }
+    #[cfg(debug_assertions)]
+    if std::env::var("MMO_PREVIA_ARRASTO").is_ok() {
+        foco::previa_arrasto().await;
         return;
     }
     #[cfg(debug_assertions)]
@@ -4601,13 +4612,11 @@ impl Jogo {
     }
 
     fn desenhar_carregando(&self) {
-        ui::fundo();
-        let (w, h) = (screen_width(), screen_height());
-        let c = vec2(w * 0.5, h * 0.5);
-        ui::texto_centro(c.x, c.y - 18.0, "Loading…", 26, ui::OURO);
-        let bw = (w * 0.4).clamp(220.0, 420.0);
-        let barra = Rect::new(c.x - bw * 0.5, c.y + 6.0, bw, 8.0);
-        ui::barra(barra, self.progresso_do_carregando());
+        telas_carga::desenha(
+            self.carregando_desde.unwrap_or(0.0),
+            Some(self.progresso_do_carregando()),
+            "Loading…",
+        );
     }
 
     fn ui_pega_em(&self, m: Vec2) -> bool {
@@ -7603,16 +7612,7 @@ impl Jogo {
             Tela::Conectando => {
                 ui::fundo();
                 match self.reconexao.as_ref().map(|r| r.tentativas) {
-                    None => {
-                        let r = ui::painel(420.0, 160.0, "");
-                        ui::texto_centro(
-                            r.x + r.w * 0.5,
-                            r.y + 50.0,
-                            "conectando...",
-                            22,
-                            ui::OURO,
-                        );
-                    }
+                    None => telas_carga::desenha(0.0, None, "Connecting…"),
                     Some(tentativas) => {
                         let r = ui::painel(520.0, 220.0, "");
                         ui::texto_centro(

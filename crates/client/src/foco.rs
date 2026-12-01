@@ -106,6 +106,8 @@ thread_local! {
     static PEDIDO: RefCell<Vec<u16>> = const { RefCell::new(Vec::new()) };
     /// Os retângulos marcados neste quadro.
     static MARCAS: RefCell<Vec<(u16, Rect)>> = const { RefCell::new(Vec::new()) };
+    /// The lit target asks for a DRAG upward, not a tap (`SKILL_AUTO`).
+    static ARRASTO: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Um pouco de folga em volta do alvo: o dedo não acerta o pixel exato, e o
@@ -146,12 +148,14 @@ pub fn novo_quadro() {
     let direto = PENDENTE.with(|p| p.take());
     let pedido = PEDIDO.with(|p| std::mem::take(&mut *p.borrow_mut()));
     let marcas = MARCAS.with(|m| std::mem::take(&mut *m.borrow_mut()));
-    let por_chave = pedido.iter().find_map(|k| {
+    let achado = pedido.iter().find_map(|k| {
         marcas
             .iter()
             .find(|(mk, _)| mk == k)
-            .map(|(_, r)| com_folga(*r))
+            .map(|(mk, r)| (*mk, com_folga(*r)))
     });
+    let por_chave = achado.map(|(_, r)| r);
+    ARRASTO.with(|a| a.set(direto.is_none() && achado.is_some_and(|(k, _)| k == chave::SKILL_AUTO)));
     ALVO.with(|a| a.set(direto.or(por_chave)));
 }
 
@@ -223,6 +227,14 @@ pub fn desenha(agora: f64) {
         2.0 + pulso * 1.5,
         crate::hud_estilo::alfa(crate::hud_estilo::OURO, 0.55 + 0.45 * pulso),
     );
+    // A DRAG (owner, 01/12/2026: "the drag icon doesn't show well that you
+    // have to drag" — 5 of 24 new players stopped on this step): a finger
+    // leaves the skill and slides up, again and again, along a dotted trail
+    // to an arrow, under "Drag UP".
+    if ARRASTO.with(|a| a.get()) {
+        desenha_arrasto(alvo, agora);
+        return;
+    }
     // Uma mãozinha apontando logo abaixo, pra quem não achou o anel.
     let dedo = vec2(alvo.x + alvo.w * 0.5, alvo.y + alvo.h + 18.0 + pulso * 6.0);
     if dedo.y < h - 10.0 {
@@ -234,6 +246,74 @@ pub fn desenha(agora: f64) {
             crate::hud_estilo::alfa(crate::hud_estilo::OURO, 0.6 + 0.4 * pulso),
         );
     }
+}
+
+/// The drag demonstration over a skill slot `alvo`.
+fn desenha_arrasto(alvo: Rect, agora: f64) {
+    use crate::hud_estilo as e;
+    let s = e::fator_texto().max(0.6);
+    let curso = (alvo.h * 1.8).max(110.0 * s);
+    let de = vec2(alvo.x + alvo.w * 0.5, alvo.y + alvo.h * 0.5);
+    let ate = de - vec2(0.0, curso);
+    // 0..1 sliding up, then a short pause at the top before starting over.
+    let ciclo = (agora * 0.7).fract() as f32;
+    let t = (ciclo / 0.75).min(1.0);
+    let suave = t * t * (3.0 - 2.0 * t);
+    let some = if ciclo > 0.75 { 1.0 - (ciclo - 0.75) / 0.25 } else { 1.0 };
+    let ouro = e::OURO;
+    // The trail: dots up to the arrow.
+    let n = 9;
+    for k in 0..=n {
+        let f = k as f32 / n as f32;
+        let p = de.lerp(ate, f);
+        let aceso = f <= suave;
+        draw_circle(p.x, p.y, 3.0 * s, e::alfa(ouro, if aceso { 0.85 } else { 0.3 }));
+    }
+    // The arrowhead at the top.
+    let ponta = ate - vec2(0.0, 14.0 * s);
+    draw_triangle(
+        ponta,
+        ate + vec2(-12.0 * s, 4.0 * s),
+        ate + vec2(12.0 * s, 4.0 * s),
+        e::alfa(ouro, 0.95),
+    );
+    // The finger: a fingertip disc with a ring, pressing at the start.
+    let dedo = de.lerp(ate, suave);
+    let pressa = if ciclo < 0.08 { 1.25 } else { 1.0 };
+    draw_circle(dedo.x, dedo.y, 15.0 * s * pressa, e::alfa(Color::new(1.0, 0.93, 0.8, 1.0), 0.9 * some));
+    draw_circle_lines(dedo.x, dedo.y, 15.0 * s * pressa, 2.5, e::alfa(ouro, some));
+    draw_circle_lines(dedo.x, dedo.y, 24.0 * s, 1.5, e::alfa(ouro, 0.45 * some * (1.0 - suave)));
+    e::texto_centro_forte(ponta.x, ponta.y - 12.0 * s, "Drag UP", 20, ouro);
+}
+
+/// PREVIEW (`MMO_PREVIA_ARRASTO=1`, debug): the drag demonstration over a
+/// skill slot at four moments of its cycle, to `MMO_PREVIA_SAIDA`.
+#[cfg(debug_assertions)]
+pub async fn previa_arrasto() {
+    let saida = std::env::var("MMO_PREVIA_SAIDA").unwrap_or_else(|_| "/tmp/tempest-arrasto".into());
+    std::fs::create_dir_all(&saida).unwrap();
+    for (k, fase) in [0.05f64, 0.4, 0.8, 1.2].into_iter().enumerate() {
+        for i in 0..3 {
+            clear_background(Color::new(0.25, 0.4, 0.3, 1.0));
+            let (w, h) = (screen_width(), screen_height());
+            let slot = Rect::new(w - 260.0, h - 150.0, 70.0, 70.0);
+            draw_rectangle(slot.x, slot.y, slot.w, slot.h, Color::new(0.2, 0.2, 0.3, 1.0));
+            crate::hud_estilo::texto_centro_forte(slot.center().x, slot.center().y + 6.0, "1", 18, WHITE);
+            marca_previa(slot);
+            desenha(fase / 0.7);
+            if i == 2 {
+                get_screen_data().export_png(&format!("{saida}/arrasto-{k}.png"));
+            }
+            next_frame().await;
+        }
+    }
+}
+
+#[cfg(debug_assertions)]
+fn marca_previa(slot: Rect) {
+    pede(&[chave::SKILL_AUTO]);
+    marca(chave::SKILL_AUTO, slot);
+    novo_quadro();
 }
 
 fn com_folga(r: Rect) -> Rect {

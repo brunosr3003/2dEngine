@@ -70,6 +70,8 @@ Nov 20, 2026 — New ships and naval PvP
 - Castle walls now show whole from afar instead of appearing piece by piece as you walk up, towers and buildings are solid, and you slide along walls instead of sticking to them.
 - The Governor, Farmer and Islet Chest now have icons over their heads.
 - Test builds that are out of date now send you to the beta page to update.
+- New loading screens: scenes from the game (bosses, naval battles, the islands, auras) with tips, instead of a plain bar.
+- The "drag a skill up" tutorial now shows the gesture: a finger sliding up from the skill.
 
 Nov 13, 2026 — Clans, PK modes and the Prime Merchant
 

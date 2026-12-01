@@ -24,6 +24,9 @@ crate-type = ["cdylib", "rlib"]
 # deixa de ser possivel por construcao.
 shared.workspace = true
 macroquad = { version = "0.4", features = ["audio"] }
+# JPEG for the loading scenes (`telas_carga`): the same `image` macroquad
+# already decodes PNG with, one more decoder.
+image = { version = "0.24", default-features = false, features = ["jpeg"] }
 tungstenite = "0.24"
 anyhow.workspace = true
 serde_json.workspace = true
