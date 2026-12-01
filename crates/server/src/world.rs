@@ -13631,6 +13631,31 @@ impl GameWorld {
                     });
                 }
             }
+            // The beginner's second wind (`shared::folego_de_novato`): the
+            // pistols' and the katana's basic hits on monsters, early on.
+            if attacker_is_player
+                && matches!(attack_info, AttackInfo::Melee | AttackInfo::Projectile)
+                && !self.sessions.values().any(|s| s.entity_id == target_id)
+            {
+                let xpmult = crate::economy::xp_multiplier();
+                let parte = self
+                    .sessions
+                    .values()
+                    .find(|s| s.entity_id == attacker_id && s.renascimentos == 0)
+                    .map_or(0.0, |s| {
+                        shared::folego_de_novato(
+                            s.equipment.weapon.unwrap_or(0),
+                            shared::level_of_xp_with_mult(s.xp, xpmult),
+                        )
+                    });
+                let cura = (dmg as f32 * parte).round() as i32;
+                if cura > 0 {
+                    self.pending_heals.push(PendingHeal {
+                        target_net: attacker_id,
+                        amount: cura,
+                    });
+                }
+            }
 
             // ── Esquiva da pistola (`shared::combat::chance_de_esquiva`) ──
             // A melee swing or shot can miss a DEX pistol outright. Not

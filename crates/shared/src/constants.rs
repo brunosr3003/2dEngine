@@ -1583,6 +1583,29 @@ pub const KATANA_THIRST_S: f32 = 3.0;
 /// How much the basic strike gives back while THIRST is open.
 pub const KATANA_THIRST_LIFESTEAL: f32 = 0.25;
 
+/// THE BEGINNER'S SECOND WIND (owner, 30/11/2026: "make the start of the game
+/// a bit easier for whoever picks classes with less sustain"). The pistols
+/// heal nothing and the katana only inside Thirst's windows, while the sword
+/// has Bulwark and its armour and the ring has Life Drain and Aura. So their
+/// basic hits on MONSTERS give back this share of the damage at level 1,
+/// fading to nothing at internal level `FOLEGO_DE_NOVATO_ATE` (the end of
+/// chapter II). Never in PvP, never after a rebirth, never in the late game
+/// the horde floors were tuned for.
+pub const FOLEGO_DE_NOVATO_ATE: u32 = 20;
+
+/// The beginner's lifesteal of weapon `arma` at internal level `nivel`.
+pub fn folego_de_novato(arma: u16, nivel: u32) -> f32 {
+    use crate::skills::Conjunto;
+    let base = match Conjunto::da_arma(arma) {
+        Conjunto::Pistolas => 0.12,
+        Conjunto::Katana => 0.08,
+        _ => return 0.0,
+    };
+    let resto = 1.0
+        - (nivel.max(1) - 1) as f32 / (FOLEGO_DE_NOVATO_ATE - 1) as f32;
+    base * resto.clamp(0.0, 1.0)
+}
+
 pub const MELEE_RANGE: f32 = 1.8;
 
 /// Alcance do auto-ataque com arma a distancia, em tiles.
@@ -2050,5 +2073,23 @@ mod unlimited_proficiencies {
         assert!(proficiency_level(u64::MAX) > 200);
         assert_eq!(proficiency_xp_for_level(u32::MAX), u64::MAX);
         assert!(proficiency_xp_to_next(proficiency_level(u64::MAX)) > 0);
+    }
+}
+
+#[cfg(test)]
+mod testes_do_folego_de_novato {
+    use super::*;
+    use crate::item_id;
+
+    #[test]
+    fn so_pistola_e_katana_e_some_no_fim_do_capitulo_dois() {
+        let arma = item_id::PISTOLAS;
+        assert!((folego_de_novato(item_id::KATANA, 1) - 0.08).abs() < 1e-6);
+        assert!((folego_de_novato(arma, 1) - 0.12).abs() < 1e-6);
+        assert!(folego_de_novato(arma, 10) > 0.0 && folego_de_novato(arma, 10) < 0.12);
+        assert_eq!(folego_de_novato(arma, FOLEGO_DE_NOVATO_ATE), 0.0);
+        assert_eq!(folego_de_novato(arma, 60), 0.0);
+        assert_eq!(folego_de_novato(item_id::ANEL_MAGICO, 1), 0.0);
+        assert_eq!(folego_de_novato(0, 1), 0.0, "bare hands are the sword's set");
     }
 }
