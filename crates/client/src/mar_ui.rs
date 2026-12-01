@@ -478,6 +478,27 @@ pub fn acao_do_leme(
     w: &crate::world::World,
     tem_navio: bool,
 ) -> Option<(&'static str, &'static str, nv::PedidoNavio)> {
+    acao_do_leme_com(w, tem_navio, false)
+}
+
+/// The helm's own action aboard, ignoring the shore: what the second button
+/// offers while "Go ashore" holds the main one (owner, 01/12/2026: "both
+/// buttons have to be there, or it bugs").
+pub fn acao_do_leme_sem_praia(
+    w: &crate::world::World,
+    tem_navio: bool,
+) -> Option<(&'static str, &'static str, nv::PedidoNavio)> {
+    if w.em_terra {
+        return None;
+    }
+    acao_do_leme_com(w, tem_navio, true)
+}
+
+fn acao_do_leme_com(
+    w: &crate::world::World,
+    tem_navio: bool,
+    sem_praia: bool,
+) -> Option<(&'static str, &'static str, nv::PedidoNavio)> {
     let eu_id = w.self_id?;
     // TERRITORIES (docs/TERRITORIOS.md): ashore on an islet, the button
     // takes me back aboard — a ship beside me, or my own launched off the
@@ -512,7 +533,7 @@ pub fn acao_do_leme(
     let (n, navio) = (w.meu_conves()?, w.navio_do_eu()?);
     // Beside a territory islet's shore (from the body or the hull's edge):
     // GO ASHORE comes first, even at the wheel (owner, 20/11/2026).
-    if praia_ao_alcance(w, eu_id, navio) {
+    if !sem_praia && praia_ao_alcance(w, eu_id, navio) {
         return Some(("Go ashore", "ASHORE", nv::PedidoNavio::Desembarcar));
     }
     if w.eu_capitao() {
@@ -685,7 +706,13 @@ pub fn botao_do_leme(
             pedido = Some(p);
         }
     }
-    if let Some((rotulo, p)) = pedido_de_embarque(w, grupo) {
+    // By the shore "Go ashore" takes the main button; the helm keeps its own
+    // as a pill above it.
+    let segundo = acao_do_leme(w, tem_navio)
+        .filter(|(_, _, p)| matches!(p, nv::PedidoNavio::Desembarcar))
+        .and_then(|_| acao_do_leme_sem_praia(w, tem_navio))
+        .map(|(dica, _, p)| (dica.to_string(), p));
+    if let Some((rotulo, p)) = segundo.or_else(|| pedido_de_embarque(w, grupo)) {
         let h = r.h * 0.62;
         let largura = estilo::medir_forte(&rotulo, (h * 0.5) as u16) + h * 0.9;
         let x = (r.center().x - largura * 0.5)

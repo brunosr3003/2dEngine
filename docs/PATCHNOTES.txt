@@ -75,6 +75,7 @@ Nov 20, 2026 — New ships and naval PvP
 - New opening trailer when you open the game: bosses, naval battles, hordes and the islands, with music. Tap to skip.
 - Every islet has a dock on the beach in front of its gate: stand on it and tap Summon my ship to board your ship (no more getting stuck on an islet after a relog).
 - A held islet has an Island Portal by its heart: the clan travels from it to the main islands for free, and every town portal now lists your Clan islet.
+- By an islet's shore the helm keeps its own button above Go ashore, so you can always take or leave the helm.
 
 Nov 13, 2026 — Clans, PK modes and the Prime Merchant
 
