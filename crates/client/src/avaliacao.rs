@@ -28,7 +28,7 @@ use crate::ui::Toque as _;
 /// release scripts also set `MMO_API_PADRAO` — to the production host — so
 /// "set at all" is not the test (it made the Windows/Mac/Linux release builds
 /// count as test builds).
-const TESTE: bool = match option_env!("MMO_API_PADRAO") {
+pub(crate) const TESTE: bool = match option_env!("MMO_API_PADRAO") {
     Some(h) => !comeca_com(h.as_bytes(), b"mmo.brunji.com.br"),
     None => false,
 };

@@ -3,7 +3,7 @@ use macroquad::prelude::*;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
-pub const BUILD: u64 = 2026112001;
+pub const BUILD: u64 = 2026120101;
 const SITE: &str = "https://mmo.brunji.com.br/#downloads";
 /// Google Play page of the game: the Play Store APP first (`market://`), the
 /// web page if the phone has no store app.
@@ -13,7 +13,14 @@ const LOJA_ANDROID_WEB: &str = "https://play.google.com/store/apps/details?id=co
 /// Android installs and updates ONLY through Google Play (owner, 08/11/2026:
 /// "when the client changes on Android it should redirect the user to the
 /// store to update the game"). Everyone else: the site's download page.
+/// Where a TEST build updates (owner, 01/12/2026: "force the update on the
+/// site", the test one): the beta page, never production or the Play.
+const SITE_BETA: &str = "https://mmo.brunji.com.br/beta-tester/";
+
 fn abrir_atualizacao(url_do_manifesto: Option<&str>) -> bool {
+    if crate::avaliacao::TESTE {
+        return crate::nativo::abrir_url(SITE_BETA);
+    }
     if plataforma() == "android" {
         return crate::nativo::abrir_url(LOJA_ANDROID_APP)
             || crate::nativo::abrir_url(LOJA_ANDROID_WEB);
@@ -75,6 +82,9 @@ fn destino(corpo: &str, plataforma: &str, build: u64) -> Option<String> {
     let release = manifesto.get("platforms")?.get(plataforma)?;
     if release.get("build")?.as_u64()? <= build {
         return None;
+    }
+    if crate::avaliacao::TESTE {
+        return Some(SITE_BETA.into());
     }
     if !matches!(plataforma, "android" | "ios") {
         return Some(SITE.into());

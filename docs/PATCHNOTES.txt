@@ -69,6 +69,7 @@ Nov 20, 2026 — New ships and naval PvP
 - Castle gates are open to everyone outside war hours and shut for everyone during a war. Clan members standing at their gate can step through it with Enter / Leave through the gate.
 - Castle walls now show whole from afar instead of appearing piece by piece as you walk up, towers and buildings are solid, and you slide along walls instead of sticking to them.
 - The Governor, Farmer and Islet Chest now have icons over their heads.
+- Test builds that are out of date now send you to the beta page to update.
 
 Nov 13, 2026 — Clans, PK modes and the Prime Merchant
 
