@@ -2931,4 +2931,6 @@ pub const VERBETES: &[(&str, &str)] = &[
     ("On deck: {}", "No convés: {}"),
     ("You carry", "Você leva"),
     ("anyone can attack you", "qualquer um pode te atacar"),
+    ("Enter through the gate", "Entrar pelo portão"),
+    ("Leave through the gate", "Sair pelo portão"),
 ];

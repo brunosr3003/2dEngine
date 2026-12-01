@@ -157,6 +157,12 @@ pub fn guerra_da_ilhota(ilhota: u8) -> Option<shared::territorio::Guerra> {
 }
 
 /// Now, unix seconds (the wars' clock).
+/// War hours on territory `k` as the client knows them (a war whose window
+/// has started): its gate is shut (`muralha_barra`).
+pub fn em_guerra(k: u8) -> bool {
+    guerra_da_ilhota(k).is_some_and(|g| agora_unix() >= g.inicio)
+}
+
 pub fn agora_unix() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

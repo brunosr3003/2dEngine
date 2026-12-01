@@ -65,6 +65,8 @@ Nov 20, 2026 — New ships and naval PvP
 - The story now teaches the sea on the Glacier: setting sail, drifting chests, sinking sea creatures, going ashore on an islet and your first freight, all well paid.
 - Pistols and Katana get a beginner's second wind: their basic hits on monsters heal a share of the damage early on (12% and 8% at the start), fading out by the end of the Glacier chapter.
 - The quest tracker now stays on screen at sea.
+- Islets and forts are now real castles: a square wall with merlons, corner and side towers under slate roofs and a gatehouse, growing from a log palisade to stone and dark brick. Inside, the village grows with its level: a camp of tents, plank houses with a well, market stalls and gardens, stone houses and a hall, and at Fortress a hall with turrets and a keep.
+- Castle gates are open to everyone outside war hours and shut for everyone during a war. Clan members standing at their gate can step through it with Enter / Leave through the gate.
 
 Nov 13, 2026 — Clans, PK modes and the Prime Merchant
 

@@ -933,4 +933,8 @@ pub const VERBETES: &[(&str, &str)] = &[
     ("The {} is on your deck. Anyone can attack you at sea now.", "O {} está no seu convés. Qualquer um pode te atacar no mar agora."),
     ("freight to {}", "frete para {}"),
     ("Story: {}", "História: {}"),
+    ("Stand in front of your clan's gate.", "Fique na frente do portão do seu clã."),
+    ("Only the clan that holds it passes this gate.", "Só o clã dono passa por este portão."),
+    ("You slip out through your gate.", "Você sai pelo seu portão."),
+    ("You slip in through your gate.", "Você entra pelo seu portão."),
 ];

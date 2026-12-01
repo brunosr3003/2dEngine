@@ -54,6 +54,23 @@ fn doaveis() -> Vec<u16> {
 
 /// The held islet of MY clan whose Governor or Farmer I stand by:
 /// (islet, Governor?).
+/// By my clan's gate while it is shut (war hours): `Some(inside?)`.
+fn no_meu_portao(w: &crate::world::World) -> Option<bool> {
+    let l = crate::mar_ui::lugar_aqui(w)?;
+    let dono = crate::mar_ui::dono_da_ilhota(l.k)?;
+    if dono.tag.is_empty() || Some(dono.tag.as_str()) != crate::mapa::minha_tag_de_cla().as_deref() {
+        return None;
+    }
+    if !crate::mar_ui::em_guerra(l.k) {
+        return None;
+    }
+    let eu = w.ents.get(&w.self_id?)?;
+    let p = ::glam::Vec2::new(eu.render_pos.x, eu.render_pos.y);
+    let g = tr::pos_do_segmento(l.centro, l.porte, tr::segmento_do_portao(l.fase));
+    (p.distance(g) <= tr::ALCANCE_DO_PORTAO)
+        .then(|| tr::norma_do_castelo(p - l.centro) < tr::raio_da_muralha(l.porte))
+}
+
 fn npc_perto(w: &crate::world::World) -> Option<(u8, bool)> {
     let l = crate::mar_ui::lugar_aqui(w)?;
     let eu = w.ents.get(&w.self_id?)?;
@@ -140,6 +157,15 @@ impl IlhaUi {
     /// at the tapped NPC, closes it on walking away. The only pill left is
     /// by an ENEMY Governor (plunder / declare war).
     pub fn pilula(&mut self, z: &crate::hud_layout::Zonas, w: &crate::world::World) -> Option<PedidoNavio> {
+        // By my clan's SHUT gate (war hours): the clan's passage.
+        if let Some(dentro) = no_meu_portao(w) {
+            let r = ret_da_pilula(z);
+            let rotulo = if dentro { "Leave through the gate" } else { "Enter through the gate" };
+            if crate::ui::botao(r, rotulo, true) {
+                return Some(PedidoNavio::AtravessarPortao);
+            }
+            return None;
+        }
         // By an ENEMY islet's Governor: plunder its bank (the server allows
         // it only in that islet's siege window).
         if self.aberto.is_none() && npc_perto(w).is_none() {

@@ -185,6 +185,7 @@ mod troca_ui;
 mod ui;
 mod vegetacao;
 mod vila_ilhota;
+mod castelo;
 mod viagem_ui;
 mod vox;
 mod world;

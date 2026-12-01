@@ -2005,7 +2005,8 @@ fn lotes() -> &'static std::collections::HashMap<(i32, i32), LoteDeRecurso> {
                 .chain(std::iter::repeat_n(2u8, ne))
                 .collect();
             // Between the wall and the coast's cannons.
-            let r0 = crate::territorio::raio_da_muralha(i.porte) + 4.5;
+            // Past the square castle's CORNERS (√2 of its half side).
+            let r0 = crate::territorio::raio_da_muralha(i.porte) * std::f32::consts::SQRT_2 + 4.5;
             let r1 = (i.raio * 0.64).max(r0 + 2.0);
             let total = tipos.len();
             for (n, tipo) in tipos.into_iter().enumerate() {

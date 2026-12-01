@@ -1796,6 +1796,9 @@ pub enum PedidoNavio {
     PegarFrete { ilha: u8 },
     /// FREIGHT: on land, throw the freight on my deck away. Appended.
     AbandonarFrete,
+    /// TERRITORIES: by my clan's gate in war hours, to its other side.
+    /// Appended.
+    AtravessarPortao,
 }
 
 /// The ship's state, for the Captain's buttons and the hull bar.

@@ -1007,6 +1007,57 @@ impl GameWorld {
                 .is_some_and(|s| s.cla_id == 0)
     }
 
+    /// War hours on territory `k`: its war window or its siege window open.
+    pub(crate) fn em_guerra(&self, k: u8) -> bool {
+        self.guerra_aberta(k).is_some() || self.cercos_abertos.contains(&k)
+    }
+
+    /// THE CLAN'S PASSAGE (owner, 30/11/2026: "whoever is in the clan can
+    /// teleport inside the gate when in front of it"): by my clan's gate,
+    /// to its other side — in when outside, out when inside. The gate is
+    /// only shut in war hours, so that is when this is offered.
+    pub(crate) fn atravessar_portao(&mut self, sid: SessionId) {
+        use shared::territorio as tr;
+        let Some(s) = self.sessions.get(&sid).filter(|s| s.logged_in) else {
+            return;
+        };
+        if s.downed || s.instancia != 0 || s.carrying.is_some() || s.carried_by.is_some() {
+            return;
+        }
+        let cla = s.cla_id;
+        let Some(eu) = s.entity.and_then(|e| self.ecs.get::<&Position>(e).ok().map(|p| p.0)) else {
+            return;
+        };
+        let perto = self.estruturas.keys().copied().find_map(|k| {
+            let l = tr::lugar(k)?;
+            let g = tr::pos_do_segmento(l.centro, l.porte, tr::segmento_do_portao(l.fase));
+            (g.distance(eu) <= tr::ALCANCE_DO_PORTAO).then_some((k, l, g))
+        });
+        let Some((k, l, g)) = perto else {
+            self.avisa_missao(sid, "Stand in front of your clan's gate.".into());
+            return;
+        };
+        if cla == 0 || !self.territorios.get(&k).is_some_and(|d| d.cla_id == cla) {
+            self.avisa_missao(sid, "Only the clan that holds it passes this gate.".into());
+            return;
+        }
+        let r = tr::raio_da_muralha(l.porte);
+        let fora = (g - l.centro).normalize_or_zero();
+        let dentro = tr::norma_do_castelo(eu - l.centro) < r;
+        let destino = l.centro + fora * if dentro { r + 3.0 } else { r - 3.0 };
+        let Some(s) = self.sessions.get_mut(&sid) else {
+            return;
+        };
+        s.rota.limpa();
+        if let Some(e) = s.entity {
+            if let Ok(mut p) = self.ecs.get::<&mut Position>(e) {
+                p.0 = destino;
+            }
+        }
+        let texto = if dentro { "You slip out through your gate." } else { "You slip in through your gate." };
+        self.send_chat_to(sid, texto);
+    }
+
     /// Does the wall stop a step from `de` to `para` on islet `ilhota` for a
     /// body of clan `cla`? A standing segment stops everyone; the gate lets
     /// the holding clan through; a breach (0 HP) or a broken gate lets anyone.
@@ -1022,9 +1073,12 @@ impl GameWorld {
             e.and_then(|e| self.ecs.get::<&Health>(e).ok().map(|h| h.current > 0))
                 .unwrap_or(false)
         };
+        // THE GATE (owner, 30/11/2026): open to everyone outside war hours,
+        // shut for everyone inside them — the clan comes and goes by the
+        // gate's own passage (`atravessar_portao`).
         if seg == tr::segmento_do_portao(ilha.fase) {
-            let do_dono = self.territorios.get(&ilhota).is_some_and(|d| d.cla_id == cla && cla != 0);
-            return de_pe(es.portao) && !do_dono;
+            let _ = cla;
+            return self.em_guerra(ilhota) && de_pe(es.portao);
         }
         de_pe(es.muros[seg])
     }

@@ -296,11 +296,16 @@ pub fn janela_da_guerra_min(porte: u8) -> u32 {
     }
 }
 
-/// The wall ring's radius round the heart, units.
+/// THE SQUARE CASTLE (owner, 30/11/2026: "doesn't look like a castle; do it
+/// in the vibe of Sea of Cubes' castle"): the wall is a SQUARE of this half
+/// side round the heart, on the world's axes (the map's block grid), with
+/// the gate in the middle of one side. Units. Its corners reach √2 of it,
+/// still inside every islet's land, and the fort's 22 keeps them on its
+/// plateau (`RAIO_PLATO_DO_FORTE`).
 pub fn raio_da_muralha(porte: u8) -> f32 {
     match porte {
         GRANDE => 40.0,
-        FORTE => 24.0,
+        FORTE => 22.0,
         MEDIA => 30.0,
         _ => 21.0,
     }
@@ -443,11 +448,18 @@ mod testes_da_fase_4 {
 /// broken one is a breach. The gate takes one segment's place.
 pub const SEGMENTOS_DA_MURALHA: usize = 16;
 
-/// Which segment is the gate: the one an islet's `fase` points at (a fixed,
-/// varied side per islet).
+/// Which segment is the gate: the middle of the square's side nearest the
+/// islet's `fase` (one of the four axes, so the gatehouse sits on the grid).
 pub fn segmento_do_portao(fase: f32) -> usize {
     let a = fase.rem_euclid(std::f32::consts::TAU);
-    ((a / std::f32::consts::TAU * SEGMENTOS_DA_MURALHA as f32).round() as usize) % SEGMENTOS_DA_MURALHA
+    let lado = (a / std::f32::consts::TAU * 4.0).round() as usize % 4;
+    lado * (SEGMENTOS_DA_MURALHA / 4)
+}
+
+/// How far `d` (from the heart) is out on the square's scale: the wall
+/// stands where this equals `raio_da_muralha`.
+pub fn norma_do_castelo(d: glam::Vec2) -> f32 {
+    d.x.abs().max(d.y.abs())
 }
 
 /// The angle of segment `i`'s middle (radians, `atan2(y, x)`).
@@ -457,7 +469,8 @@ pub fn angulo_do_segmento(i: usize) -> f32 {
 
 /// The middle of segment `i` of the ring round `centro`.
 pub fn pos_do_segmento(centro: glam::Vec2, porte: u8, i: usize) -> glam::Vec2 {
-    centro + glam::Vec2::from_angle(angulo_do_segmento(i)) * raio_da_muralha(porte)
+    let d = glam::Vec2::from_angle(angulo_do_segmento(i));
+    centro + d * (raio_da_muralha(porte) / norma_do_castelo(d).max(1e-3))
 }
 
 /// The segment a point at `p` (round `centro`) falls in.
@@ -467,6 +480,9 @@ pub fn segmento_em(centro: glam::Vec2, p: glam::Vec2) -> usize {
     ((a / std::f32::consts::TAU * SEGMENTOS_DA_MURALHA as f32).round() as usize) % SEGMENTOS_DA_MURALHA
 }
 
+/// How near the gate's middle the clan's passage is offered, units.
+pub const ALCANCE_DO_PORTAO: f32 = 6.0;
+
 /// Half the wall's thickness, units (a step into it is a step across it).
 pub const MEIA_ESPESSURA_DO_MURO: f32 = 0.9;
 
@@ -474,7 +490,7 @@ pub const MEIA_ESPESSURA_DO_MURO: f32 = 0.9;
 /// `centro`? The segment it meets, if so.
 pub fn cruza_a_muralha(centro: glam::Vec2, porte: u8, de: glam::Vec2, para: glam::Vec2) -> Option<usize> {
     let r = raio_da_muralha(porte);
-    let (a, b) = (de.distance(centro) - r, para.distance(centro) - r);
+    let (a, b) = (norma_do_castelo(de - centro) - r, norma_do_castelo(para - centro) - r);
     let dentro_do_muro = |x: f32| x.abs() <= MEIA_ESPESSURA_DO_MURO;
     // Moving into the wall's band, or jumping across it.
     let entra = dentro_do_muro(b) && !dentro_do_muro(a) || (a < 0.0) != (b < 0.0);
@@ -524,7 +540,16 @@ mod testes_das_estruturas {
         assert!(cruza_a_muralha(c, MEDIA, Vec2::new(r - 3.0, 0.0), Vec2::new(r + 3.0, 0.0)).is_some());
         for f in [0.0, 1.0, 2.5, 6.0] {
             assert!(segmento_do_portao(f) < SEGMENTOS_DA_MURALHA);
+            assert_eq!(segmento_do_portao(f) % (SEGMENTOS_DA_MURALHA / 4), 0, "the gate is mid-side");
         }
+        // The square: its corner stops a walker as its sides do, and a
+        // diagonal stroll inside the old ring's reach but within the square
+        // is no crossing.
+        let q = r * 0.98;
+        assert!(cruza_a_muralha(c, MEDIA, Vec2::new(q - 2.0, q - 2.0), Vec2::new(q + 0.5, q + 0.5)).is_some());
+        assert_eq!(cruza_a_muralha(c, MEDIA, Vec2::new(r * 0.8, r * 0.8), Vec2::new(r * 0.85, r * 0.85)), None);
+        let p = pos_do_segmento(c, MEDIA, 2);
+        assert!((norma_do_castelo(p) - r).abs() < 1e-3);
         assert_eq!(segmento_em(c, pos_do_segmento(c, GRANDE, 5)), 5);
         assert_eq!(pos_dos_canhoes(c, 100.0, GRANDE, 0.0).len(), 6);
         assert!(hp_do_portao(1) > hp_do_muro(1) && hp_do_muro(0) == 0);

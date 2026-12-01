@@ -2049,8 +2049,14 @@ mod testes {
         assert!(w.muralha_barra(3, 9, de, para), "an outsider cannot cross the wall");
         assert!(w.muralha_barra(3, 7, de, para), "nor can the clan, through stone");
         let (gde, gpara) = passo(gate);
-        assert!(w.muralha_barra(3, 9, gde, gpara), "the gate is shut to outsiders");
-        assert!(!w.muralha_barra(3, 7, gde, gpara), "the gate opens for the clan");
+        // The gate: open to everyone outside war hours, shut to everyone in
+        // them (the clan uses its passage).
+        assert!(!w.muralha_barra(3, 9, gde, gpara), "no war: the gate is open");
+        assert!(!w.muralha_barra(3, 7, gde, gpara));
+        w.cercos_abertos.insert(3);
+        assert!(w.muralha_barra(3, 9, gde, gpara), "war: shut to outsiders");
+        assert!(w.muralha_barra(3, 7, gde, gpara), "and to the clan, which uses its passage");
+        w.cercos_abertos.remove(&3);
         // A breach lets anyone through.
         let e_muro = w.estruturas[&3].muros[muro].unwrap();
         w.ecs.get::<&mut Health>(e_muro).unwrap().current = 0;
