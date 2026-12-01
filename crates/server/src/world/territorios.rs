@@ -1076,12 +1076,39 @@ impl GameWorld {
                 let _ = self.ecs.despawn(e);
             }
         }
+        // The ship comes in PAST the pier's end, bow out to sea, beyond the
+        // beach's reach: by the shore the helm button turns into "Go ashore"
+        // (owner, 01/12/2026: "only had ashore, no helm").
+        let (item, d) = self.navio_equipado(sid).unwrap_or((0, d));
+        let classe = shared::navio::classe_do_navio(item, &d);
+        let fora = ::glam::Vec2::from_angle(tr::angulo_do_segmento(tr::segmento_do_portao(l.fase)));
+        let alvo = cais
+            + fora * (8.0 + shared::mar::ALCANCE_DO_DESEMBARQUE + shared::conves::meio_comp(classe) + 3.0);
+        let mut agua = alvo;
+        for k in 0..20 {
+            if shared::mar::navegavel(agua.x, agua.y) {
+                break;
+            }
+            agua = alvo + fora * (k as f32 * 2.0);
+        }
         if let Some(s) = self.sessions.get_mut(&sid) {
             s.em_terra = None;
             s.rota.limpa();
+            s.leme_do_mar.proa = fora.y.atan2(fora.x);
+            s.leme_do_mar.pronto = true;
             let _ = s.handle.to_client.send(ServerMessage::EmTerra { ilhota: None });
         }
+        if let Some(e) = self.sessions.get(&sid).and_then(|s| s.entity) {
+            if let Ok(mut q) = self.ecs.get::<&mut Position>(e) {
+                q.0 = agua;
+            }
+        }
         if !self.lancar_navio(sid, None) {
+            if let Some(e) = self.sessions.get(&sid).and_then(|s| s.entity) {
+                if let Ok(mut q) = self.ecs.get::<&mut Position>(e) {
+                    q.0 = cais;
+                }
+            }
             if let Some(s) = self.sessions.get_mut(&sid) {
                 s.em_terra = Some(super::conves::EmTerra { ilhota: t.ilhota, navio: None });
                 let _ = s.handle.to_client.send(ServerMessage::EmTerra { ilhota: Some(t.ilhota) });
