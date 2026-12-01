@@ -72,6 +72,7 @@ Nov 20, 2026 — New ships and naval PvP
 - Test builds that are out of date now send you to the beta page to update.
 - New loading screens: scenes from the game (bosses, naval battles, the islands, auras) with tips, instead of a plain bar.
 - The "drag a skill up" tutorial now shows the gesture: a finger sliding up from the skill.
+- New opening trailer when you open the game: bosses, naval battles, hordes and the islands, with music. Tap to skip.
 
 Nov 13, 2026 — Clans, PK modes and the Prime Merchant
 

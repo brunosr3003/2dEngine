@@ -187,6 +187,7 @@ mod vegetacao;
 mod vila_ilhota;
 mod castelo;
 mod telas_carga;
+mod trailer;
 mod viagem_ui;
 mod vox;
 mod world;
@@ -1266,6 +1267,11 @@ async fn main() {
         primeira_missao_em_curso: false,
         nivel_ui: nivel_ui::NivelUi::default(),
     };
+    // THE OPENING TRAILER (skippable), when a person opens the game: not on
+    // the load tests' direct `MMO_HOST` path nor the login preview.
+    if jogo.host.is_none() && std::env::var("MMO_PREVIA_LOGIN").is_err() {
+        trailer::tocar().await;
+    }
     // `MMO_HOST` explicito pula a escolha — e' o caminho do run-client.sh e dos
     // testes de carga.
     if jogo.host.is_some() {
