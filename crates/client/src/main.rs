@@ -8399,8 +8399,9 @@ impl Jogo {
                 // Dentro da dungeon o rastreador e' da DUNGEON (a linha de
                 // missao dela ocupa este mesmo lugar): as missoes normais nao
                 // aparecem.
-                let rastreador_no_mar =
-                    !mar_ui::no_mar() || (self.auto_missao.quest.is_some() && !mar_ui::navegando());
+                // At sea too since 30/11/2026: the story has sea steps now
+                // (the owner, testing: "my quest isn't showing on the left").
+                let rastreador_no_mar = true;
                 if !self.missoes.aberta
                     && !self.loja.aberta()
                     && !self.dungeon.na_instancia()
