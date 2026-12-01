@@ -3690,8 +3690,9 @@ pub fn nucleo_do_forte(l: &shared::territorio::Lugar, chao: &dyn Fn(f32, f32) ->
 
 /// One territory heart: pole, flag and claim ring in the owner's colour.
 fn nucleo(n: u8, base: Vec3, anel: &[Vec3], minha: Option<&str>, t: f32) {
-    // Its settlement, by village level (`vila_ilhota`).
+    // Its settlement, by village level (`vila_ilhota`), and its whole wall.
     crate::vila_ilhota::desenha(n, base.y);
+    muralha_inteira(n, base.y);
     {
         {
             let base = &base;
@@ -3931,10 +3932,49 @@ pub async fn previa_muralha() {
     }
 }
 
+thread_local! {
+    /// Which wall segments are broken, as their entities last said (one
+    /// out of the AOI keeps its last word; never seen = standing).
+    static QUEBRADOS: RefCell<std::collections::HashMap<(u8, u8), bool>> =
+        RefCell::new(std::collections::HashMap::new());
+}
+
+/// THE WHOLE WALL of territory `k` from its owner's levels (`trilha::MUROS`,
+/// `trilha::PORTOES`), at ground height `chao`, while within sight.
+fn muralha_inteira(k: u8, chao: f32) {
+    use shared::territorio as tr;
+    let Some(l) = tr::lugar(k) else {
+        return;
+    };
+    let Some(d) = crate::mar_ui::dono_da_ilhota(k) else {
+        return;
+    };
+    let (muros, portoes) = (d.niveis[tr::trilha::MUROS], d.niveis[tr::trilha::PORTOES]);
+    if muros == 0 {
+        return;
+    }
+    if let Some(o) = olho() {
+        if vec2(o.x, o.z).distance(vec2(l.centro.x, l.centro.y)) > 300.0 {
+            return;
+        }
+    }
+    let portao = tr::segmento_do_portao(l.fase);
+    for seg in 0..tr::SEGMENTOS_DA_MURALHA {
+        let quebrado = QUEBRADOS.with(|m| m.borrow().get(&(k, seg as u8)).copied().unwrap_or(false));
+        let e_portao = seg == portao;
+        // One look for the whole ring (the walls' level); with no gate
+        // bought the opening simply stands open.
+        let _ = portoes;
+        muralha_de_castelo(&l, seg, chao, muros, e_portao, quebrado);
+    }
+}
+
 /// One wall segment (or the gate), drawn at the ground height `chao`.
 fn muralha_de_castelo(l: &shared::territorio::Lugar, seg: usize, chao: f32, nivel: u8, portao: bool, quebrado: bool) {
     // The gate is shut only in war hours (owner, 30/11/2026).
-    let fechado = portao && crate::mar_ui::em_guerra(l.k);
+    let fechado = portao
+        && crate::mar_ui::em_guerra(l.k)
+        && crate::mar_ui::dono_da_ilhota(l.k).is_some_and(|d| d.niveis[shared::territorio::trilha::PORTOES] > 0);
     let chave = (l.k, seg as u8, crate::castelo::Tema::do_nivel(nivel).id(), portao, quebrado, fechado);
     MURALHAS.with(|m| {
         let mut m = m.borrow_mut();
@@ -3973,8 +4013,15 @@ pub fn estrutura(kind: u16, p: Vec3, hp: u32, hp_max: u32) {
             // has to follow the rest of the game — square, on the map's
             // pixels, prettier, like a little castle"): built in blocks on
             // the map's own grid, cached per segment.
+            // Drawn whole by `muralha_inteira` from the clan's levels: an
+            // entity only arrives within the AOI (24 u), and the wall popped
+            // in piece by piece (owner, 30/11/2026). Here it only says
+            // whether its segment is broken.
+            let _ = nivel;
             let seg = tr::segmento_em(ilha.centro, q);
-            muralha_de_castelo(&ilha, seg, base.y, nivel, kind == tr::KIND_PORTAO, hp == 0);
+            QUEBRADOS.with(|m| {
+                m.borrow_mut().insert((ilha.k, seg as u8), hp == 0);
+            });
         }
         tr::KIND_CANHAO => {
             let cor = Color::new(0.3 * dano, 0.3 * dano, 0.32 * dano, 1.0);

@@ -181,50 +181,7 @@ fn hash(a: i32, b: i32) -> u32 {
 
 // ─────────────────────────────── the frame ───────────────────────────────
 
-/// The castle's frame in world cells: its centre cell and its two axes, the
-/// gate's (`fz`, +lz walks out through the gate) and across (`fx`). The gate
-/// is always on an axis (`segmento_do_portao`), so these are unit steps.
-#[derive(Clone, Copy, Debug)]
-pub struct Quadro {
-    pub cx: i32,
-    pub cz: i32,
-    pub fz: (i32, i32),
-    pub fx: (i32, i32),
-    /// Half side of the wall, in cells.
-    pub meio: i32,
-    /// Claim ring kept free round the heart, in cells.
-    pub nucleo: i32,
-}
-
-impl Quadro {
-    pub fn de(l: &tr::Lugar) -> Self {
-        let a = tr::angulo_do_segmento(tr::segmento_do_portao(l.fase));
-        let g = ::glam::Vec2::from_angle(a);
-        let fz = (g.x.round() as i32, g.y.round() as i32);
-        Self {
-            cx: (l.centro.x / BLOCO).floor() as i32,
-            cz: (l.centro.y / BLOCO).floor() as i32,
-            fz,
-            fx: (-fz.1, fz.0),
-            meio: (tr::raio_da_muralha(l.porte) / BLOCO).round() as i32,
-            nucleo: (tr::RAIO_DO_NUCLEO / BLOCO).ceil() as i32 + 3,
-        }
-    }
-
-    /// World cell of local `(lx, lz)`.
-    pub fn cel(&self, lx: i32, lz: i32) -> (i32, i32) {
-        (
-            self.cx + lx * self.fx.0 + lz * self.fz.0,
-            self.cz + lx * self.fx.1 + lz * self.fz.1,
-        )
-    }
-
-    /// Local of world cell `(x, z)`.
-    pub fn local(&self, x: i32, z: i32) -> (i32, i32) {
-        let (dx, dz) = (x - self.cx, z - self.cz);
-        (dx * self.fx.0 + dz * self.fx.1, dx * self.fz.0 + dz * self.fz.1)
-    }
-}
+pub use shared::castelo::{Quadro, ABERTURA};
 
 /// A piece being built: a volume over a local rectangle.
 pub struct Peca<'a> {
@@ -408,40 +365,23 @@ impl Tema {
 
 // ─────────────────────────────── the wall ───────────────────────────────
 
-/// The towers round the wall: (local x0, x1, z0, z1, height, owner segment).
-/// Corners at the square's four corners, one in the middle of each side
-/// but the gate's, and the gatehouse pair flanking the gate.
+/// The towers round the wall (`shared::castelo::torres`) with their height
+/// in this look: (local x0, x1, z0, z1, height, owner segment).
 pub fn torres_da_muralha(l: &tr::Lugar, tema: Tema) -> Vec<(i32, i32, i32, i32, i32, usize)> {
-    let q = Quadro::de(l);
-    let n = q.meio;
-    let c = (n / 7).clamp(5, 9);
+    use shared::castelo::TipoDeTorre as T;
     let alto = tema.alto();
-    let dono = |lx: i32, lz: i32| {
-        let (x, z) = q.cel(lx, lz);
-        let p = ::glam::Vec2::new((x as f32 + 0.5) * BLOCO, (z as f32 + 0.5) * BLOCO);
-        tr::segmento_em(l.centro, p)
-    };
-    let portao = tr::segmento_do_portao(l.fase);
-    let mut v = Vec::new();
-    for (sx, sz) in [(-1, -1), (1, -1), (-1, 1), (1, 1)] {
-        let (lx, lz) = (sx * n, sz * n);
-        v.push((lx - c, lx + c, lz - c, lz + c, alto + 9, dono(lx, lz)));
-    }
-    let lado = c - 2;
-    for (lx, lz) in [(0, -n), (-n, 0), (n, 0)] {
-        v.push((lx - lado, lx + lado, lz - lado, lz + lado, alto + 6, dono(lx, lz)));
-    }
-    // The gatehouse: the opening is `ABERTURA` each side of the middle.
-    for s in [-1, 1] {
-        let x0 = s * (ABERTURA + 1);
-        let x1 = s * (ABERTURA + 6);
-        v.push((x0.min(x1), x0.max(x1), n - 4, n + 3, alto + 8, portao));
-    }
-    v
+    shared::castelo::torres(l)
+        .into_iter()
+        .map(|t| {
+            let h = match t.tipo {
+                T::Canto => alto + 9,
+                T::Meio => alto + 6,
+                T::Guarita => alto + 8,
+            };
+            (t.x0, t.x1, t.z0, t.z1, h, t.dono)
+        })
+        .collect()
 }
-
-/// Half the gate's opening, in cells.
-pub const ABERTURA: i32 = 4;
 
 /// THE WALL's model for segment `seg`: the square's cells in that segment's
 /// wedge, its towers (each drawn by the one segment that owns it), and on
@@ -851,96 +791,25 @@ fn salao(q: &Quadro, x0: i32, x1: i32, z0: i32, z1: i32, castelo: bool) -> Vec<M
     v
 }
 
-/// Every piece inside territory `l` at village level `vila` (1..=4).
+/// Every piece inside territory `l` at village level `vila` (1..=4): the
+/// streets, then each building of the shared plan (`shared::castelo::planta`,
+/// what the server collides with).
 pub fn pecas(l: &tr::Lugar, vila: u8) -> Vec<Modelo> {
+    use shared::castelo::Tipo;
     let q = Quadro::de(l);
-    let n = q.meio - 4; // inside the wall's inner face, with room
-    let k = q.nucleo;
     let mut out = vec![ruas(&q, vila)];
-    let pedra = vila >= 3;
-    // The side strips (|lx| past the heart's ring) and the back strip.
-    let largura = n - k - 1;
-    let fundo = (-n, -k - 2);
-    // Houses (or tents) down both side strips, doors to the street.
-    let (casa_w, casa_d) = if largura >= 18 { (9, 12) } else { (7, 10) };
-    let mut s = l.k as u32 * 7;
-    for lado in [-1, 1] {
-        let xa = lado * (k + 2);
-        let xb = lado * (k + 2 + casa_w.min(largura - 2));
-        let (x0, x1) = (xa.min(xb), xa.max(xb));
-        let mut z = -n + 2;
-        while z + casa_d < n - 2 {
-            // Off the cross street.
-            if !(z..=z + casa_d).contains(&0) && !(z..=z + casa_d).contains(&-1) && !(z..=z + casa_d).contains(&1) {
-                s += 1;
-                match vila {
-                    1 => {
-                        out.push(tenda(&q, (x0 + x1) / 2, z + casa_d / 2, s));
-                        if s % 2 == 0 {
-                            out.push(fogueira(&q, (x0 + x1) / 2 - lado * 6, z + casa_d / 2));
-                        }
-                    }
-                    _ => out.push(casa(&q, x0, x1, z, z + casa_d, -lado, pedra)),
-                }
-                // A second row behind on wide strips.
-                if vila >= 3 && largura >= 30 {
-                    let xc = lado * (k + 4 + casa_w + 3);
-                    let xd = xc + lado * casa_w;
-                    out.push(casa(&q, xc.min(xd), xc.max(xd), z, z + casa_d, -lado, pedra));
-                }
-                if vila >= 2 && s % 2 == 0 {
-                    out.push(poste(&q, lado * (k + 1), z + casa_d / 2 + 2));
-                }
-            }
-            z += casa_d + 4;
-        }
-    }
-    // The front: the well and stalls (village up), crates (camp), lamp posts
-    // along the main street.
-    let zf = (k + n) / 2;
-    match vila {
-        1 => {
-            out.push(caixotes(&q, -k / 2 - 2, zf));
-            out.push(fogueira(&q, k / 2 + 3, zf));
-        }
-        _ => {
-            out.push(poco(&q, -k / 2 - 3, zf, pedra));
-            out.push(barraca(&q, k / 2 + 4, zf, s));
-            if n - k > 22 {
-                out.push(barraca(&q, k / 2 + 4, zf + 11, s + 1));
-            }
-            let mut z = k;
-            while z < n - 2 {
-                for lx in [-5, 5] {
-                    out.push(poste(&q, lx, z));
-                }
-                z += 8;
-            }
-        }
-    }
-    // The back: gardens (village), the hall (fort), the castle (fortress).
-    let (z0, z1) = fundo;
-    let fundo_d = z1 - z0;
-    match vila {
-        1 => {
-            out.push(caixotes(&q, 0, (z0 + z1) / 2));
-            out.push(tenda(&q, -8, (z0 + z1) / 2, s + 3));
-            out.push(tenda(&q, 8, (z0 + z1) / 2, s + 4));
-        }
-        2 => {
-            let w = (k - 2).min(14);
-            out.push(horta(&q, -w - 2, -3, z0 + 1, z1 - 1));
-            out.push(horta(&q, 3, w + 2, z0 + 1, z1 - 1));
-        }
-        _ => {
-            let half = (k + 4).min(n - 2);
-            let d = fundo_d.min(2 * half / 2 + 8).max(8);
-            out.extend(salao(&q, -half / 2 - 3, half / 2 + 3, z1 - d, z1 - 1, vila >= 4));
-            if fundo_d > d + 8 {
-                let w = (k - 2).min(12);
-                out.push(horta(&q, -n + 2, -n + 2 + w, z0 + 1, z1 - d - 3));
-                out.push(horta(&q, n - 2 - w, n - 2, z0 + 1, z1 - d - 3));
-            }
+    for pr in shared::castelo::planta(l, vila) {
+        let (cx, cz) = pr.centro();
+        match pr.tipo {
+            Tipo::Tenda => out.push(tenda(&q, cx, cz, pr.s)),
+            Tipo::Fogueira => out.push(fogueira(&q, cx, cz)),
+            Tipo::Caixotes => out.push(caixotes(&q, cx, cz)),
+            Tipo::Casa { porta, pedra } => out.push(casa(&q, pr.x0, pr.x1, pr.z0, pr.z1, porta, pedra)),
+            Tipo::Poco { pedra } => out.push(poco(&q, cx, cz, pedra)),
+            Tipo::Barraca => out.push(barraca(&q, cx, cz, pr.s)),
+            Tipo::Horta => out.push(horta(&q, pr.x0, pr.x1, pr.z0, pr.z1)),
+            Tipo::Poste => out.push(poste(&q, cx, cz)),
+            Tipo::Salao { castelo } => out.extend(salao(&q, pr.x0, pr.x1, pr.z0, pr.z1, castelo)),
         }
     }
     out.into_iter().filter(|m| !m.idx.is_empty()).collect()
@@ -949,22 +818,6 @@ pub fn pecas(l: &tr::Lugar, vila: u8) -> Vec<Modelo> {
 #[cfg(test)]
 mod testes {
     use super::*;
-
-    #[test]
-    fn o_quadro_vai_e_volta() {
-        for k in 0..shared::mar::ilhotas().len() as u8 {
-            let l = tr::lugar(k).unwrap();
-            let q = Quadro::de(&l);
-            for (a, b) in [(0, 0), (3, -7), (-12, 5)] {
-                let (x, z) = q.cel(a, b);
-                assert_eq!(q.local(x, z), (a, b));
-            }
-            // +lz walks out through the gate.
-            let (x, z) = q.cel(0, q.meio);
-            let p = ::glam::Vec2::new((x as f32 + 0.5) * BLOCO, (z as f32 + 0.5) * BLOCO);
-            assert_eq!(tr::segmento_em(l.centro, p), tr::segmento_do_portao(l.fase), "islet {k}");
-        }
-    }
 
     /// Every segment builds in every look, the gate open and shut, and no
     /// mesh overflows `u16`.

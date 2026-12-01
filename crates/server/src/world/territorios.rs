@@ -1007,6 +1007,33 @@ impl GameWorld {
                 .is_some_and(|s| s.cla_id == 0)
     }
 
+    /// A step from `de` to `para` on territory `k`'s ground: stopped by a
+    /// standing wall or shut gate (`muralha_barra`) and by the castle's
+    /// towers and buildings (`shared::castelo`, what the client draws), but
+    /// SLIDING along them on whichever axis is free — a wall no longer
+    /// glues you in place.
+    pub(crate) fn passo_no_castelo(&self, k: u8, cla: i64, de: Vec2, para: Vec2) -> Vec2 {
+        use shared::territorio as tr;
+        let Some(l) = tr::lugar(k) else {
+            return para;
+        };
+        let niveis = self.territorios.get(&k).map_or(tr::NIVEIS_INICIAIS, |d| d.niveis);
+        let vila = niveis[tr::trilha::VILA].max(1);
+        let muros = niveis[tr::trilha::MUROS] > 0;
+        let barra = |a: Vec2, b: Vec2| {
+            self.muralha_barra(k, cla, a, b) || shared::castelo::predio_barra(&l, vila, muros, a, b)
+        };
+        if !barra(de, para) {
+            return para;
+        }
+        for p in [Vec2::new(para.x, de.y), Vec2::new(de.x, para.y)] {
+            if p.distance_squared(de) > 1e-8 && !barra(de, p) {
+                return p;
+            }
+        }
+        de
+    }
+
     /// War hours on territory `k`: its war window or its siege window open.
     pub(crate) fn em_guerra(&self, k: u8) -> bool {
         self.guerra_aberta(k).is_some() || self.cercos_abertos.contains(&k)

@@ -12780,7 +12780,7 @@ impl GameWorld {
             // TERRITORIES 4.3: a standing wall segment (or a closed gate for
             // outsiders) stops the step.
             let movido = match corpos_em_terra.get(&e) {
-                Some(&(ilhota, cla)) if self.muralha_barra(ilhota, cla, pos.0, movido) => pos.0,
+                Some(&(ilhota, cla)) => self.passo_no_castelo(ilhota, cla, pos.0, movido),
                 _ => movido,
             };
             corpos.push((e, movido, mobilidade));

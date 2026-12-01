@@ -48,6 +48,14 @@ pub fn do_papel(papel: u8) -> Option<Icone> {
         Icone::Ui("missoes")
     } else if p(Papel::Prime) {
         Icone::Item(it::GOLD)
+    // The clan islet's own (owner, 30/11/2026: "the clan NPCs on the islet
+    // have no icons").
+    } else if p(Papel::Governador) {
+        Icone::Ui("clan")
+    } else if p(Papel::Fazendeiro) {
+        Icone::Ui("coleta")
+    } else if p(Papel::BauDaIlha) {
+        Icone::Ui("banco")
     } else {
         return None;
     })
@@ -127,6 +135,9 @@ mod tests {
             Papel::Submarino,
             Papel::Missoes,
             Papel::Prime,
+            Papel::Governador,
+            Papel::Fazendeiro,
+            Papel::BauDaIlha,
         ] {
             assert!(do_papel(p as u8).is_some(), "{p:?} sem icone");
         }
