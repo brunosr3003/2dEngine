@@ -1987,8 +1987,6 @@ pub fn draw_entities_com_sombras(
     let mut brilhos: Vec<Brilho> = Vec::new();
     let self_id = world.self_id;
 
-    // Get my position to filter nearby ghosts
-    let my_pos = self_id.and_then(|sid| world.ents.get(&sid).map(|e| e.render_pos));
     // CLAN FLAGS: a ship flies its captain's clan flag (the ship carries the
     // captain's name; the captain's body carries the clan tag).
     let tag_do_capitao: std::collections::HashMap<String, String> = if crate::mar_ui::no_mar() {
@@ -2003,6 +2001,11 @@ pub fn draw_entities_com_sombras(
     };
 
     for id in order {
+        // A leftover copy of my own body is not drawn (`World::copia_de_mim`);
+        // another player right next to me is.
+        if world.copia_de_mim(id) {
+            continue;
+        }
         let Some(e) = world.ents.get_mut(&id) else {
             continue;
         };
@@ -2010,16 +2013,6 @@ pub fn draw_entities_com_sombras(
         // the owner draws a ghost (`invisibilidade::pular_corpo`).
         if crate::invisibilidade::pular_corpo(id, self_id) {
             continue;
-        }
-
-        // Skip duplicate players near me (zone change ghosts): if another
-        // Player entity is within 10u of me and it's not me, it's a ghost.
-        if e.meta.tag == shared::EntityTag::Player && Some(id) != self_id {
-            if let Some(mpos) = my_pos {
-                if e.render_pos.distance(mpos) < 10.0 {
-                    continue;
-                }
-            }
         }
 
         let p = vista.pos_de(e);

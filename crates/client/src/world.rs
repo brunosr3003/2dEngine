@@ -353,6 +353,25 @@ impl World {
 }
 
 impl World {
+    /// A leftover copy of MY OWN body: a Player with my name that is not my
+    /// current entity (seen after sailing back to the same island, 17/11).
+    /// Only that copy is hidden — another player standing next to me is not
+    /// (the old rule hid every player within 10u, 29/11).
+    pub fn copia_de_mim(&self, id: EntityId) -> bool {
+        let Some(eu) = self.self_id else {
+            return false;
+        };
+        if id == eu {
+            return false;
+        }
+        let (Some(e), Some(meu)) = (self.ents.get(&id), self.ents.get(&eu)) else {
+            return false;
+        };
+        e.meta.tag == shared::EntityTag::Player
+            && meu.meta.name.is_some()
+            && e.meta.name == meu.meta.name
+    }
+
     /// Aplica um tick em DELTA.
     ///
     /// `entered` traz o dado estavel de quem acabou de entrar no campo de
@@ -998,6 +1017,53 @@ impl World {
 mod testes {
     use super::*;
     use shared::{EntityTag, PULO_DURACAO, PULO_ESPERA};
+
+    /// Only a leftover copy of MY body is hidden: another player standing
+    /// right next to me stays visible (29/11/2026: the brother's character
+    /// vanished whenever someone walked up to it).
+    #[test]
+    fn so_a_copia_de_mim_some_quem_chega_perto_aparece() {
+        let mut w = World::default();
+        let jogador = |id: u32, nome: &str| EntityMeta {
+            skins: 0,
+            cla: String::new(),
+            pk: Default::default(),
+            auras: 0,
+            id: EntityId(id),
+            tag: EntityTag::Player,
+            name: Some(nome.into()),
+            hp_max: 100,
+            faction: None,
+            kind: 0,
+            nivel: 1,
+            desafio: None,
+            aparencia: 0,
+            poder: 0,
+            renascimentos: 0,
+        };
+        let estado = |id: u32, x: f32, flags| {
+            EntityState::quantize(
+                EntityId(id),
+                ::glam::Vec2::new(x, 0.0),
+                ::glam::Vec2::ZERO,
+                100,
+                flags,
+            )
+        };
+        w.apply(
+            vec![jogador(1, "Kuni"), jogador(2, "Lenda"), jogador(3, "Kuni")],
+            vec![
+                estado(1, 0.0, ent_flags::SELF),
+                estado(2, 1.0, 0),
+                estado(3, 2.0, 0),
+            ],
+            &[],
+        );
+        assert_eq!(w.self_id, Some(EntityId(1)));
+        assert!(!w.copia_de_mim(EntityId(1)), "eu mesmo aparece");
+        assert!(!w.copia_de_mim(EntityId(2)), "outro jogador a 1u aparece");
+        assert!(w.copia_de_mim(EntityId(3)), "a copia velha de mim some");
+    }
 
     /// THE WALKABLE DECK: a body aboard is drawn at `ship × local`, rides
     /// along as the ship sails, and its legs walk only its deck step.

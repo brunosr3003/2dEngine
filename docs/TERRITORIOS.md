@@ -96,7 +96,26 @@ nada a ver com as ilhas principais, que os clãs ocupam, fortificam e disputam.
   completa os 2 min (toma a ilha).
 - Já existente: **1 ilhota por clã** (com 12 ilhotas, sempre sobra ilha) e
   tomar ilha **livre** não precisa de guerra (o claim de 2 min, a qualquer
-  hora).
+  hora) — mas antes é preciso derrotar a **guarnição** (abaixo).
+
+## Guarnição da ilha livre (Bruno, 29/11/2026)
+
+"A ilha sem dono já vem populada com um NPC dono dela, pra ter uma barreira
+de entrada pra conquistar, mas eles só atacam caso você atacar."
+
+- Toda ilhota (e forte de ilha principal) **sem dono** tem uma guarnição: os
+  mesmos defensores (guerreiro, guerreiro, arqueiro, mago…) de uma vila
+  nível 1 com defesa `territorio::GUARNICAO_DEFESA` (2) → 4/5/6 soldados
+  (pequena/média/grande ou forte), nível `nivel_dos_defensores(faixa, 1, 2)`
+  (`territorio::guarnicao`).
+- Seguem a regra dos defensores: **só atacam quem bater neles** (marca de
+  invasor, 2 min). Quem passa ou coleta não é atacado.
+- **Claim bloqueado** enquanto houver um soldado vivo (`GameWorld::
+  guarnicao_viva`; "Defeat the islet's garrison first.").
+- Soldado morto volta em `GUARNICAO_VOLTA_S` (10 min), tempo pra limpar a
+  guarnição e segurar o anel 2 min. Tomada a ilha, a guarnição vira os
+  defensores do clã (pela trilha de defesa); ilha liberada de novo, a
+  guarnição volta.
 
 ## Vantagens do território pro membro (decididas em 22/11/2026)
 
@@ -189,6 +208,16 @@ Tetos por trilha: pequena 4, média 7, grande 10 → maxar as 7 trilhas
 banco de dados · 4.3 muros/portões/canhões com HP e colisão · 4.4
 defensores · 4.5 canhões atirando · 4.6 Fazendeiro, recursos, taxa e banco
 do clã.
+
+**Cara da vila por nível** (Bruno, 29/11/2026: "tem q ter cara de vila
+depois forte dps castelo"), `client/src/vila_ilhota.rs`, só desenho (sem
+colisão ainda), na faixa entre o anel e a muralha, fora do caminho do
+portão: Acampamento (e ilha livre = acampamento da guarnição) tendas,
+fogueiras, lenha; Vila casas de madeira e palha, poço, lampiões, torre de
+vigia de madeira; Forte casas de pedra com telhado vermelho, torre de
+menagem no fundo, duas torres de pedra no portão; Fortaleza castelo de
+pedra escura com 4 torres e mais torres no anel. Prévia: `MMO_PREVIA_VILA=1
+MMO_PREVIA_ILHOTA=<k>` (debug).
 
 ## Bandeiras de clã (21/11/2026)
 

@@ -242,6 +242,10 @@ impl GameWorld {
             }
             return Ok(k);
         }
+        // Free: its garrison stands guard until it is wiped out.
+        if self.guarnicao_viva(k) {
+            return Err("Defeat the islet's garrison first.");
+        }
         // One sea islet and one main-island fort per clan.
         let forte = shared::territorio::e_forte(k);
         if self
@@ -1067,9 +1071,23 @@ impl GameWorld {
         ))
     }
 
+    /// Is the GARRISON of free islet `k` still standing (any soldier alive)?
+    /// While it is, the islet cannot be claimed.
+    pub(crate) fn guarnicao_viva(&self, k: u8) -> bool {
+        !self.territorios.contains_key(&k)
+            && self.defensores.get(&k).is_some_and(|vagas| {
+                vagas.iter().any(|v| {
+                    v.corpo.is_some_and(|(e, _)| {
+                        self.ecs.get::<&EnemyTag>(e).is_ok_and(|t| !t.dead)
+                    })
+                })
+            })
+    }
+
     /// Every held islet keeps its defenders: as many as its defence level
-    /// says, at its level; a fallen one comes back after a minute; a freed
-    /// islet loses them. Old invader marks expire.
+    /// says, at its level; a fallen one comes back after a minute. A FREE
+    /// islet keeps its garrison (`territorio::guarnicao`), whose fallen come
+    /// back after `GUARNICAO_VOLTA_S`. Old invader marks expire.
     pub(crate) fn manter_defensores(&mut self) {
         use shared::territorio as tr;
         let agora = self.sim_time_s;
@@ -1077,33 +1095,45 @@ impl GameWorld {
             m.retain(|_, ate| *ate > agora);
         }
         self.invasores.retain(|_, m| !m.is_empty());
-        let livres: Vec<u8> = self
+        // (islet, how many, level, respawn wait)
+        let mut postos: Vec<(u8, usize, u32, f32)> = self
+            .territorios
+            .iter()
+            .filter(|(k, _)| self.e_daqui(**k))
+            .filter_map(|(k, d)| {
+                let ilha = tr::lugar(*k)?;
+                let n = d.niveis[tr::trilha::DEFENSORES];
+                // Upkeep a week behind: half the guards.
+                let total =
+                    tr::quantos_defensores(ilha.porte, n) / if d.atrasos > 0 { 2 } else { 1 };
+                let nivel = tr::nivel_dos_defensores(ilha.nivel.0, d.niveis[tr::trilha::VILA], n);
+                Some((*k, total, nivel, DEFENSOR_VOLTA_S))
+            })
+            .collect();
+        for ilha in tr::lugares_da_zona(&self.zona) {
+            if !self.territorios.contains_key(&ilha.k) {
+                let (total, nivel) = tr::guarnicao(ilha.porte, ilha.nivel.0);
+                postos.push((ilha.k, total, nivel, tr::GUARNICAO_VOLTA_S));
+            }
+        }
+        // A post no longer here (another zone's, or gone): its bodies go.
+        let fora: Vec<u8> = self
             .defensores
             .keys()
             .copied()
-            .filter(|k| !self.territorios.contains_key(k))
+            .filter(|k| !postos.iter().any(|p| p.0 == *k))
             .collect();
-        for k in livres {
+        for k in fora {
             for v in self.defensores.remove(&k).unwrap_or_default() {
                 if let Some((e, _)) = v.corpo {
                     self.tirar(e);
                 }
             }
         }
-        let donos: Vec<(u8, [u8; tr::N_TRILHAS], u8)> = self
-            .territorios
-            .iter()
-            .filter(|(k, _)| self.e_daqui(**k))
-            .map(|(k, d)| (*k, d.niveis, d.atrasos))
-            .collect();
-        for (k, niveis, atrasos) in donos {
+        for (k, total, nivel, volta) in postos {
             let Some(ilha) = shared::territorio::lugar(k) else {
                 continue;
             };
-            let n = niveis[tr::trilha::DEFENSORES];
-            // Upkeep a week behind: half the guards.
-            let total = tr::quantos_defensores(ilha.porte, n) / if atrasos > 0 { 2 } else { 1 };
-            let nivel = tr::nivel_dos_defensores(ilha.nivel.0, niveis[tr::trilha::VILA], n);
             let mut vagas = self.defensores.remove(&k).unwrap_or_default();
             while vagas.len() > total {
                 if let Some((e, _)) = vagas.pop().and_then(|v| v.corpo) {
@@ -1118,7 +1148,7 @@ impl GameWorld {
                 });
                 if v.corpo.is_some() && !vivo {
                     v.corpo = None;
-                    v.volta_em = agora + DEFENSOR_VOLTA_S;
+                    v.volta_em = agora + volta;
                 }
                 // A new level: the guard is replaced at once.
                 if let Some((e, nv)) = v.corpo {

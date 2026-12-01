@@ -3690,6 +3690,8 @@ pub fn nucleo_do_forte(l: &shared::territorio::Lugar, chao: &dyn Fn(f32, f32) ->
 
 /// One territory heart: pole, flag and claim ring in the owner's colour.
 fn nucleo(n: u8, base: Vec3, anel: &[Vec3], minha: Option<&str>, t: f32) {
+    // Its settlement, by village level (`vila_ilhota`).
+    crate::vila_ilhota::desenha(n, base.y);
     {
         {
             let base = &base;
