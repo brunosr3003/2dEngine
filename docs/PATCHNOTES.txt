@@ -79,6 +79,7 @@ Nov 20, 2026 — New ships and naval PvP
 - iPhone: TP packs and flash offers are bought through the App Store, at its price in your currency. The purchase is checked on the server and arrives even if the app closes in the middle.
 - iPhone: Sign in with Apple, beside Sign in with Google.
 - Delete account: on the character screen, "Delete account" deletes your account for good after a confirmation.
+- Summoning scrolls now show their odds for each tier before you buy them.
 
 Nov 13, 2026 — Clans, PK modes and the Prime Merchant
 

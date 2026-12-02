@@ -533,6 +533,27 @@ pub fn pacote(id: u16) -> Option<&'static PacoteTp> {
     PACOTES.iter().find(|p| p.id == id)
 }
 
+/// The odds of a summoning scroll, shown before it is bought (Apple's
+/// guideline 3.1.1 and Google Play's policy for randomized items): the same
+/// tables the server draws from. `None` for anything that is not random.
+pub fn chances_texto(pr: Produto) -> Option<String> {
+    let v: Vec<u8> = match pr {
+        Produto::BauCraft(id) => bau_craft(id)?.chances_cor.to_vec(),
+        Produto::PergaminhoTomo(id) => PERGAMINHOS_TOMO.iter().find(|p| p.id == id)?.chances.to_vec(),
+        Produto::PergaminhoMontaria(id) => {
+            pergaminho_montaria(id)?;
+            crate::montarias::CHANCES_DO_PERGAMINHO.to_vec()
+        }
+        Produto::PergaminhoPet(id) => {
+            PERGAMINHOS_PET.iter().find(|p| p.id == id)?;
+            crate::pets::CHANCES_DO_PERGAMINHO.to_vec()
+        }
+        _ => return None,
+    };
+    let partes: Vec<String> = v.iter().enumerate().map(|(i, c)| format!("T{} {c}%", i + 1)).collect();
+    Some(format!("Odds: {}", partes.join(" · ")))
+}
+
 pub fn bau_craft(id: u16) -> Option<&'static BauCraft> {
     BAUS_CRAFT.iter().find(|b| b.id == id)
 }
@@ -1016,6 +1037,25 @@ pub enum AvisoLoja {
 
 #[cfg(test)]
 mod tests {
+    /// Every summoning scroll shows odds that add up to 100%.
+    #[test]
+    fn todo_pergaminho_mostra_chances_que_somam_cem() {
+        for pr in [
+            Produto::BauCraft(1),
+            Produto::PergaminhoTomo(1),
+            Produto::PergaminhoMontaria(PERGAMINHOS_MONTARIA[0].id),
+            Produto::PergaminhoPet(1),
+        ] {
+            let t = chances_texto(pr).expect("chances");
+            let soma: u32 = t
+                .split('·')
+                .map(|p| p.trim().trim_end_matches('%').rsplit(' ').next().unwrap().parse::<u32>().unwrap())
+                .sum();
+            assert_eq!(soma, 100, "{t}");
+        }
+        assert!(chances_texto(Produto::Tp(1)).is_none());
+    }
+
     #[test]
     fn moeda_se_compra_com_tp_de_novo_e_de_novo() {
         for m in MOEDAS.iter() {

@@ -2123,6 +2123,16 @@ impl LojaTp {
                         _ => shared::item_id::PERGAMINHO_INVOCA_CHAVE,
                     };
                     crate::invocacao_ui::icone_pergaminho_de(item_id, prev.center(), prev.w * 0.58);
+                    // The odds, before buying (App Store 3.1.1).
+                    if let Some(t) = cat::chances_texto(pr) {
+                        estilo::texto_centro(
+                            prev.center().x,
+                            prev.y + prev.h + 20.0 * k,
+                            &t,
+                            ts(12.0, k),
+                            estilo::SUAVE,
+                        );
+                    }
                 } else if let Produto::Skin(id) = pr {
                     self.giro += get_frame_time().min(0.1) * 0.6;
                     let r = Rect::new(
