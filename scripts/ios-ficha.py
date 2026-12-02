@@ -90,7 +90,7 @@ HOW TO TEST
 4. The game needs our online servers (wss://mmo.brunji.com.br). The world is shared with other players in real time.
 
 IN-APP PURCHASES
-Consumables only: Tempest Points (TP) packs tp_pacote_1..4 (TP shop: the "+" next to the TP balance) and limited-time bundles oferta_* (the Offers window, which opens as the player levels up). The app buys with StoreKit 2; our server verifies the signed transaction (JWS) against Apple's certificate chain, credits the account, and only then the app finishes the transaction. Sandbox purchases work on the production server and are flagged as tests.
+Consumables only: Tempest Points (TP) packs tp_pacote_1..4 (TP shop: the "+" next to the TP balance) and limited-time bundles oferta_* (the Offers window, which opens as the player levels up). The app buys with StoreKit 2; our server verifies the signed transaction (JWS) against Apple's certificate chain, credits the account, and only then the app finishes the transaction. Sandbox purchases work on the production server and are flagged as tests. Summoning scrolls (bought with TP inside the game) give a random reward; the odds of each tier are shown in the purchase confirmation before buying.
 
 ACCOUNT DELETION
 On the character screen (after signing in), "Delete account" at the bottom right. It asks for confirmation, then deletes the account (username, email, password, Apple/Google links, sessions, chat history) and signs the player out; nobody can sign in to it again.
