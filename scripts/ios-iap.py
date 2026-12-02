@@ -14,8 +14,8 @@ number in reais, as on Google Play ("R$5 / US$5").
 Uso:
   python3 scripts/ios-iap.py            cria/atualiza tudo
   python3 scripts/ios-iap.py --listar   so' lista o que existe
-  python3 scripts/ios-iap.py --so tp_ --print assets/ios/iap-review-tp.jpg
-  python3 scripts/ios-iap.py --so oferta_ --print assets/ios/iap-review-ofertas.jpg
+  python3 scripts/ios-iap.py --so tp_ --print docs/loja-ios/iap-review-tp.jpg
+  python3 scripts/ios-iap.py --so oferta_ --print docs/loja-ios/iap-review-ofertas.jpg
 """
 import hashlib
 import json
