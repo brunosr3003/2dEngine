@@ -440,3 +440,41 @@ fn parse(corpo: &str) -> Vec<Canal> {
     }
     saida
 }
+
+/// Sign in with Apple: the identity token Apple gave the app → (username,
+/// game session token). `web` checks it against Apple's keys.
+pub fn apple_entrar(identity_token: String, nome: String) -> Receiver<Result<(String, String), String>> {
+    em_thread(move || {
+        let corpo = format!(
+            "{{\"identity_token\":\"{}\",\"nome\":\"{}\"}}",
+            escapa(&identity_token),
+            escapa(&nome)
+        );
+        let (codigo, resp) = post("/api/auth/apple", &corpo)?;
+        match (campo_json(&resp, "username"), campo_json(&resp, "token")) {
+            (Some(u), Some(t)) if codigo == 200 => Ok((u, t)),
+            _ => Err(campo_json(&resp, "error").unwrap_or_else(|| format!("server replied {codigo}"))),
+        }
+    })
+}
+
+/// Deletes the account for good (Apple 5.1.1(v)), proven by the session
+/// token when there is one, else by the password.
+pub fn excluir_conta(usuario: String, senha: String, token: Option<String>) -> Receiver<Result<(), String>> {
+    em_thread(move || {
+        let corpo = match token {
+            Some(t) => format!("{{\"token\":\"{}\"}}", escapa(&t)),
+            None => format!(
+                "{{\"username\":\"{}\",\"password\":\"{}\"}}",
+                escapa(&usuario),
+                escapa(&senha)
+            ),
+        };
+        let (codigo, resp) = post("/api/account/delete", &corpo)?;
+        if codigo == 200 {
+            Ok(())
+        } else {
+            Err(campo_json(&resp, "error").unwrap_or_else(|| format!("server replied {codigo}")))
+        }
+    })
+}

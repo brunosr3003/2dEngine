@@ -8,6 +8,7 @@
 //! Compartilha o mesmo Postgres usado pelo servidor do jogo (tabela
 //! `accounts` para contas; `characters` continua sendo do server).
 
+mod apple;
 mod auth;
 mod bandeira;
 mod contas;
@@ -108,6 +109,7 @@ async fn main() -> Result<()> {
         }
     );
 
+    let apple_state = apple::AppleState::from_env(pool_arc.clone());
     let pool_arc2 = pool_arc.clone();
     let bandeira_pool = pool_arc.clone();
     let econ_state = econ_admin::EconState::from_env(pool_arc);
@@ -116,6 +118,7 @@ async fn main() -> Result<()> {
     let app = Router::new()
         .nest("/api", api)
         .nest("/api/auth/google", google::router(google_state))
+        .nest("/api", apple::router(apple_state))
         .nest(
             "/api/auth",
             Router::new()

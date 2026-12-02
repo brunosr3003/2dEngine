@@ -13,6 +13,8 @@ use shared::{
 pub enum Acao {
     Enviar(ClientMessage),
     Voltar,
+    /// The player confirmed deleting the account (Apple 5.1.1(v)).
+    ExcluirConta,
 }
 
 /// A ilha de verdade atras da tela de personagens.
@@ -68,6 +70,9 @@ pub struct Personagens {
     saida_previa: Option<RenderTarget>,
     fundo: Option<Fundo>,
     fundo_tentado: bool,
+    /// "Delete account": 1 = asking to confirm. `excluindo` = sent, waiting.
+    confirmar_exclusao: bool,
+    pub excluindo: bool,
 }
 
 pub fn valida_nome(nome: &str) -> Result<&str, &'static str> {
@@ -243,10 +248,60 @@ impl Personagens {
             self.mensagem = Some("Waiting for confirmation from the server…".into());
         }
         if self.criando {
-            self.desenha_criacao(armas, digitado, vox, solido)
-        } else {
-            self.desenha_selecao(chars, selecionado, vox, solido)
+            return self.desenha_criacao(armas, digitado, vox, solido);
         }
+        let acao = self.desenha_selecao(chars, selecionado, vox, solido);
+        if self.confirmar_exclusao || self.excluindo {
+            // The screen under it shows but takes no input.
+            return self.desenha_exclusao();
+        }
+        // "Delete account" (Apple asks for it inside the app): small, at the
+        // foot, away from Play.
+        let (w, h) = (largura_tela(), altura_tela());
+        let seguro = crate::nativo::area_segura();
+        let r = Rect::new(w - seguro[3] - 170.0, h - seguro[2] - 44.0, 154.0, 32.0);
+        if acao.is_none() && self.aguardando.is_none() && botao(r, "Delete account", true, false) {
+            self.confirmar_exclusao = true;
+            return None;
+        }
+        acao
+    }
+
+    /// The confirmation: deleting is for good.
+    fn desenha_exclusao(&mut self) -> Option<Acao> {
+        let (w, h) = (largura_tela(), altura_tela());
+        draw_rectangle(0.0, 0.0, w, h, Color::new(0.0, 0.0, 0.0, 0.6));
+        let (pw, ph) = (440.0_f32.min(w - 24.0), 230.0);
+        let r = Rect::new((w - pw) * 0.5, (h - ph) * 0.5, pw, ph);
+        ui::painel(r);
+        ui::texto_centro_forte(r.center().x, r.y + 40.0, "Delete your account?", 22, ui::OURO);
+        for (i, l) in [
+            "Your account, its characters and items are deleted",
+            "for good. TP and purchases are not refunded.",
+            "This cannot be undone.",
+        ]
+        .iter()
+        .enumerate()
+        {
+            ui::texto_centro(r.center().x, r.y + 78.0 + i as f32 * 22.0, l, 15, ui::TEXTO);
+        }
+        if self.excluindo {
+            ui::texto_centro(r.center().x, r.y + ph - 34.0, "Deleting…", 17, ui::SUAVE);
+            return None;
+        }
+        let bw = (pw - 60.0) * 0.5;
+        let cancelar = Rect::new(r.x + 20.0, r.y + ph - 60.0, bw, 40.0);
+        let apagar = Rect::new(r.x + 40.0 + bw, r.y + ph - 60.0, bw, 40.0);
+        if botao(cancelar, "Cancel", true, false) || is_key_pressed(KeyCode::Escape) {
+            self.confirmar_exclusao = false;
+            return None;
+        }
+        if botao(apagar, "Delete forever", true, true) {
+            self.confirmar_exclusao = false;
+            self.excluindo = true;
+            return Some(Acao::ExcluirConta);
+        }
+        None
     }
 
     fn desenha_criacao(

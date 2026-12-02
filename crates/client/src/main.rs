@@ -85,6 +85,8 @@ mod icones;
 mod icones_ui;
 mod invocacao_ui;
 mod login_google;
+#[cfg(target_os = "ios")]
+mod login_apple;
 mod loja;
 mod lojas;
 mod menu;
@@ -261,6 +263,8 @@ struct Jogo {
     ja_entrou: bool,
     /// Recado a mostrar na tela de login (sessão vencida, por exemplo).
     erro_login: Option<String>,
+    /// "Delete account" sent to `web`, waiting for the answer.
+    exclusao_conta: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
     /// Os três campos do cadastro e qual deles tem o teclado.
     cad_usuario: String,
     cad_email: String,
@@ -281,6 +285,9 @@ struct Jogo {
     teclado_virtual: teclado_virtual::TecladoVirtual,
     /// "Sign in with Google" (docs/LOGIN_GOOGLE.md).
     google: login_google::LoginGoogle,
+    /// Sign in with Apple (iPhone only; Apple's guideline 4.8).
+    #[cfg(target_os = "ios")]
+    apple: login_apple::LoginApple,
     /// Sessao do login com Google: vai no lugar da senha em toda conexao
     /// (inclusive na troca de zona), ate' sair.
     token_login: Option<String>,
@@ -1086,6 +1093,9 @@ async fn main() {
         campo_login_ativo: false,
         teclado_virtual: teclado_virtual::TecladoVirtual::default(),
         google: login_google::LoginGoogle::consultando(),
+        exclusao_conta: None,
+        #[cfg(target_os = "ios")]
+        apple: Default::default(),
         // A SESSÃO GUARDADA entra como token de login: com ela a tela de
         // login nem chega a aparecer.
         token_login: lembranca.sessao.clone(),
@@ -1710,6 +1720,8 @@ impl Jogo {
         self.teclado.coleta(get_time());
         hud_layout::acompanhar();
         self.passo_google();
+        #[cfg(target_os = "ios")]
+        self.passo_apple();
         self.passo_teclado_virtual();
         self.receber_lista();
         self.pump_rede();
@@ -10288,6 +10300,26 @@ impl Jogo {
             self.cad_recado = None;
             self.tela = Tela::Cadastro;
         }
+        // iPhone: Sign in with Apple beside Google (guideline 4.8), each in
+        // half of the row; Apple's is always there.
+        #[cfg(target_os = "ios")]
+        let cgoogle = {
+            let meio = cgoogle.w * 0.5;
+            let capple = Rect::new(cgoogle.x + meio + 4.0 * k, cgoogle.y, meio - 4.0 * k, cgoogle.h);
+            if self.apple.aguardando() {
+                ui::texto_centro(capple.center().x, capple.y + capple.h * 0.6, "Apple…", 15, ui::OURO_CLARO);
+            } else if ui::botao(capple, "Sign in with Apple", true) {
+                self.campo_login_ativo = false;
+                self.apple.iniciar();
+            }
+            if let Some(e) = self.apple.erro() {
+                ui::erro(cx, cgoogle.y - 4.0 * k, e);
+            }
+            if !self.google.disponivel() {
+                ui::texto_centro(cx, cou.y + 10.0 * k, "or", 14, ui::APOIO);
+            }
+            Rect::new(cgoogle.x, cgoogle.y, meio - 4.0 * k, cgoogle.h)
+        };
         // Entrar com Google: so' aparece com o servidor configurado.
         if self.google.disponivel() {
             if self.google.aguardando() {
@@ -10314,6 +10346,20 @@ impl Jogo {
                 if let Some(e) = self.google.texto() {
                     ui::erro(cx, cgoogle.y - 4.0 * k, &e);
                 }
+            }
+        }
+    }
+
+    /// Sign in with Apple finished: enter with the session `web` issued (the
+    /// same way the Google login ends).
+    #[cfg(target_os = "ios")]
+    fn passo_apple(&mut self) {
+        if let Some(login_apple::Saida::Pronto { usuario, token }) = self.apple.tick() {
+            self.usuario = usuario;
+            self.senha.clear();
+            self.token_login = Some(token);
+            if matches!(self.tela, Tela::Login) {
+                self.conectar();
             }
         }
     }
@@ -10368,6 +10414,20 @@ impl Jogo {
     }
 
     fn tela_personagens(&mut self) {
+        // The account deletion came back: out to the login, or why not.
+        if let Some(r) = self.exclusao_conta.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.exclusao_conta = None;
+            self.selecao_personagem.excluindo = false;
+            match r {
+                Ok(()) => {
+                    crate::lembranca::esquece_a_sessao();
+                    self.sair();
+                    self.senha.clear();
+                    self.erro_login = Some("Your account was deleted.".into());
+                }
+                Err(e) => self.selecao_personagem.mensagem = Some(e),
+            }
+        }
         let acao = self.selecao_personagem.desenha(
             &self.personagens,
             &self.armas,
@@ -10391,6 +10451,13 @@ impl Jogo {
                 self.envia(m);
             }
             Some(personagens::Acao::Voltar) => self.sair(),
+            Some(personagens::Acao::ExcluirConta) => {
+                self.exclusao_conta = Some(api::excluir_conta(
+                    self.usuario.clone(),
+                    self.senha.clone(),
+                    self.token_login.clone(),
+                ));
+            }
             None => {}
         }
     }

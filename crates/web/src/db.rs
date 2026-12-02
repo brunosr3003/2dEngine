@@ -38,6 +38,20 @@ pub async fn open_pool(database_url: &str) -> Result<PgPool> {
     )
     .execute(&pool)
     .await?;
+    // Sign in with Apple (iPhone): `apple_sub` is Apple's stable user id for
+    // our team. `excluida_em`: the player deleted the account in the app.
+    sqlx::query("ALTER TABLE accounts ADD COLUMN IF NOT EXISTS apple_sub TEXT")
+        .execute(&pool)
+        .await?;
+    sqlx::query(
+        "CREATE UNIQUE INDEX IF NOT EXISTS accounts_apple_sub_key
+             ON accounts (apple_sub) WHERE apple_sub IS NOT NULL",
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query("ALTER TABLE accounts ADD COLUMN IF NOT EXISTS excluida_em TIMESTAMPTZ")
+        .execute(&pool)
+        .await?;
     // A session issued by the Google login and accepted by the game server
     // (`ClientMessage::LoginToken`). Stores only the token's SHA-256.
     sqlx::query(
@@ -146,13 +160,63 @@ pub async fn conta_google(
     email: Option<&str>,
     nome: Option<&str>,
 ) -> Result<(i64, String)> {
+    conta_externa(pool, Externo::Google, sub, email, nome).await
+}
+
+/// Who vouches for an account with no password of ours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Externo {
+    Google,
+    Apple,
+}
+
+impl Externo {
+    fn coluna(self) -> &'static str {
+        match self {
+            Externo::Google => "google_sub",
+            Externo::Apple => "apple_sub",
+        }
+    }
+    fn marcador(self, sub: &str) -> String {
+        match self {
+            Externo::Google => format!("google-{sub}@google.invalid"),
+            Externo::Apple => format!("apple-{sub}@apple.invalid"),
+        }
+    }
+    fn senha(self) -> &'static str {
+        match self {
+            Externo::Google => "!google",
+            Externo::Apple => "!apple",
+        }
+    }
+}
+
+/// The account of whoever signed in with Sign in with Apple: the one linked
+/// to Apple's `sub`, or a new one. Same rules as `conta_google`.
+pub async fn conta_apple(
+    pool: &PgPool,
+    sub: &str,
+    email: Option<&str>,
+    nome: Option<&str>,
+) -> Result<(i64, String)> {
+    conta_externa(pool, Externo::Apple, sub, email, nome).await
+}
+
+async fn conta_externa(
+    pool: &PgPool,
+    quem: Externo,
+    sub: &str,
+    email: Option<&str>,
+    nome: Option<&str>,
+) -> Result<(i64, String)> {
+    let coluna = quem.coluna();
     let por_sub = |p: &PgPool| {
         let sub = sub.to_string();
         let p = p.clone();
         async move {
-            sqlx::query_as::<_, (i64, String)>(
-                "SELECT id, username FROM accounts WHERE google_sub = $1",
-            )
+            sqlx::query_as::<_, (i64, String)>(&format!(
+                "SELECT id, username FROM accounts WHERE {coluna} = $1"
+            ))
             .bind(sub)
             .fetch_optional(&p)
             .await
@@ -162,7 +226,7 @@ pub async fn conta_google(
         return Ok(conta);
     }
     let base = base_de_usuario(nome, email);
-    let marcador = format!("google-{sub}@google.invalid");
+    let marcador = quem.marcador(sub);
     let mut email_final = match email.map(|e| e.trim().to_lowercase()) {
         Some(e) if e.contains('@') => {
             let usado: bool =
@@ -184,12 +248,13 @@ pub async fn conta_google(
         } else {
             usuario_com_sufixo(&base, sub, tentativa)
         };
-        let r = sqlx::query_as::<_, (i64,)>(
-            "INSERT INTO accounts (username, email, password_hash, class, google_sub)
-             VALUES ($1, $2, '!google', 'none', $3)
-             ON CONFLICT (google_sub) WHERE google_sub IS NOT NULL DO NOTHING
+        let r = sqlx::query_as::<_, (i64,)>(&format!(
+            "INSERT INTO accounts (username, email, password_hash, class, {coluna})
+             VALUES ($1, $2, '{}', 'none', $3)
+             ON CONFLICT ({coluna}) WHERE {coluna} IS NOT NULL DO NOTHING
              RETURNING id",
-        )
+            quem.senha()
+        ))
         .bind(&usuario)
         .bind(&email_final)
         .bind(sub)
@@ -212,7 +277,49 @@ pub async fn conta_google(
             Err(e) => return Err(e.into()),
         }
     }
-    anyhow::bail!("nao achei username livre pra conta Google")
+    anyhow::bail!("nao achei username livre pra conta {quem:?}")
+}
+
+/// The account behind a live session token (Google/Apple login or "remember
+/// me"): `(id, username)`.
+pub async fn conta_do_token(pool: &PgPool, token_hash: &str) -> Result<Option<(i64, String)>> {
+    Ok(sqlx::query_as::<_, (i64, String)>(
+        "SELECT a.id, a.username FROM login_tokens t JOIN accounts a ON a.id = t.account_id
+          WHERE t.token_hash = $1 AND t.expires_at > NOW() AND a.excluida_em IS NULL",
+    )
+    .bind(token_hash)
+    .fetch_optional(pool)
+    .await?)
+}
+
+/// Deletes the account the player asked to delete (Apple 5.1.1(v)): every
+/// personal datum goes — username, email, password, the Google/Apple links,
+/// sessions, confirmation links and chat history — and nobody can sign in to
+/// it again. The characters stay in the world database tied to this dead,
+/// anonymous account (friends, mail and clans point at them), and purchase
+/// records stay where the law keeps them. Idempotent.
+pub async fn excluir_conta(pool: &PgPool, id: i64) -> Result<()> {
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "UPDATE accounts SET username = 'excluida_' || id, email = 'excluida-' || id || '@excluida.invalid',
+                password_hash = '!excluida', google_sub = NULL, apple_sub = NULL,
+                email_confirmado = FALSE, excluida_em = COALESCE(excluida_em, NOW())
+          WHERE id = $1",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM login_tokens WHERE account_id = $1").bind(id).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM email_tokens WHERE account_id = $1").bind(id).execute(&mut *tx).await?;
+    // The chat tables live in this database once the game server ran here.
+    let tem_chat: bool = sqlx::query_scalar("SELECT to_regclass('chat_historico') IS NOT NULL")
+        .fetch_one(&mut *tx)
+        .await?;
+    if tem_chat {
+        sqlx::query("DELETE FROM chat_historico WHERE conta = $1").bind(id).execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    Ok(())
 }
 
 /// Records the Google login's session (the hash only) and clears expired ones.

@@ -36,16 +36,18 @@ fn main() {
     }
 }
 
-/// iOS only: compiles `ios/TempestStore.swift` (StoreKit 2, Swift-only) into
-/// a static library and links it with StoreKit and the Swift runtime (in the
+/// iOS only: compiles `ios/TempestStore.swift` (StoreKit 2, Swift-only) and
+/// `ios/TempestApple.swift` (Sign in with Apple) into a static library and links it with StoreKit and the Swift runtime (in the
 /// OS since iOS 12.2; concurrency since 15). Needs Xcode — the iOS build only
 /// runs on the Mac anyway (scripts/build-ios.sh).
 fn loja_ios() {
     println!("cargo:rerun-if-changed=ios/TempestStore.swift");
+    println!("cargo:rerun-if-changed=ios/TempestApple.swift");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("ios") {
         return;
     }
-    let fonte = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("ios/TempestStore.swift");
+    let pasta = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("ios");
+    let fontes = [pasta.join("TempestStore.swift"), pasta.join("TempestApple.swift")];
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let simulador = std::env::var("TARGET").unwrap_or_default().contains("sim");
     let (sdk, alvo) = if simulador {
@@ -65,11 +67,11 @@ fn loja_ios() {
         .args(["-swift-version", "5", "-module-name", "TempestStore", "-target", alvo, "-sdk", &caminho_sdk])
         .arg("-o")
         .arg(&lib)
-        .arg(&fonte)
+        .args(&fontes)
         .status()
         .map(|s| s.success())
         .unwrap_or(false);
-    assert!(ok, "swiftc failed on ios/TempestStore.swift");
+    assert!(ok, "swiftc failed on crates/client/ios/*.swift");
     // The Swift runtime: the OS copy (SDK stubs) plus the toolchain's
     // compatibility shims the compiler auto-links.
     let swiftc = saida(&["--sdk", sdk, "--find", "swiftc"]);
@@ -81,5 +83,16 @@ fn loja_ios() {
     println!("cargo:rustc-link-arg-bins=-L{}", toolchain.display());
     println!("cargo:rustc-link-arg-bins=-framework");
     println!("cargo:rustc-link-arg-bins=StoreKit");
+    println!("cargo:rustc-link-arg-bins=-framework");
+    println!("cargo:rustc-link-arg-bins=AuthenticationServices");
     println!("cargo:rustc-link-arg-bins=-Wl,-rpath,/usr/lib/swift");
+    // `if #available` in the Swift code needs clang's runtime
+    // (`___isPlatformVersionAtLeast`), which rustc's link does not add.
+    let recursos = saida(&["--sdk", sdk, "clang", "-print-resource-dir"]);
+    let rt = PathBuf::from(recursos)
+        .join("lib/darwin")
+        .join(if simulador { "libclang_rt.iossim.a" } else { "libclang_rt.ios.a" });
+    if rt.exists() {
+        println!("cargo:rustc-link-arg-bins={}", rt.display());
+    }
 }

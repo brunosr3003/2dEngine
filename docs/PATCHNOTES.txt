@@ -77,6 +77,8 @@ Nov 20, 2026 — New ships and naval PvP
 - A held islet has an Island Portal by its heart: the clan travels from it to the main islands for free, and every town portal now lists your Clan islet.
 - By an islet's shore the helm keeps its own button above Go ashore, so you can always take or leave the helm.
 - iPhone: TP packs and flash offers are bought through the App Store, at its price in your currency. The purchase is checked on the server and arrives even if the app closes in the middle.
+- iPhone: Sign in with Apple, beside Sign in with Google.
+- Delete account: on the character screen, "Delete account" deletes your account for good after a confirmation.
 
 Nov 13, 2026 — Clans, PK modes and the Prime Merchant
 

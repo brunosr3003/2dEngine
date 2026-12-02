@@ -189,7 +189,7 @@ impl Pendentes {
     }
 }
 
-fn aleatorio(bytes: usize) -> String {
+pub fn aleatorio(bytes: usize) -> String {
     let mut b = vec![0u8; bytes];
     OsRng.fill_bytes(&mut b);
     URL_SAFE_NO_PAD.encode(b)
