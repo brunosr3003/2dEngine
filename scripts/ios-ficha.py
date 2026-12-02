@@ -93,7 +93,7 @@ IN-APP PURCHASES
 Consumables only: Tempest Points (TP) packs tp_pacote_1..4 (TP shop: the "+" next to the TP balance) and limited-time bundles oferta_* (the Offers window, which opens as the player levels up). The app buys with StoreKit 2; our server verifies the signed transaction (JWS) against Apple's certificate chain, credits the account, and only then the app finishes the transaction. Sandbox purchases work on the production server and are flagged as tests.
 
 ACCOUNT DELETION
-Settings (gear icon) → Account → Delete account. It asks for confirmation, signs the player out and deletes the account and its characters.
+On the character screen (after signing in), "Delete account" at the bottom right. It asks for confirmation, then deletes the account (username, email, password, Apple/Google links, sessions, chat history) and signs the player out; nobody can sign in to it again.
 
 Privacy policy: https://mmo.brunji.com.br/privacy.html
 Support: https://mmo.brunji.com.br/support.html"""
