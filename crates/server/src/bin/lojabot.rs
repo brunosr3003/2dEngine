@@ -273,6 +273,7 @@ async fn main() -> anyhow::Result<()> {
                         AvisoLoja::Montando { segundos } => linhas.push(format!("montando {segundos:.1}s")),
                         AvisoLoja::OfertasRelampago(v) => linhas.push(format!("ofertas: {}", v.len())),
                         AvisoLoja::AbrirPagamento { url } => linhas.push(format!("pagamento: {url}")),
+                        AvisoLoja::AppStoreConcluida { pedido } => linhas.push(format!("app store concluida: {pedido}")),
                         AvisoLoja::Invocacao { premio } => {
                             linhas.push(format!("invocacao: {premio:?}"));
                         }
