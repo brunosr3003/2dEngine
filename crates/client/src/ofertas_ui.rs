@@ -31,8 +31,8 @@ use crate::loja_tp::{
 #[allow(unused_imports)]
 use crate::ui::Toque as _;
 
-/// Real payments exist here (Google Play Billing).
-pub const PODE_PAGAR: bool = cfg!(target_os = "android");
+/// Real payments exist here (Google Play Billing, the App Store).
+pub const PODE_PAGAR: bool = cfg!(any(target_os = "android", target_os = "ios"));
 
 /// An offer on screen: the offer, the `get_time()` it closes at and what its
 /// contents are worth (cents, `pacotes_bonus::valor_em_centavos`).
@@ -66,6 +66,15 @@ pub struct OfertasUi {
 
 /// R$ 0,99 in Portuguese, US$ 0.99 in English — the same number (owner:
 /// "1 to 1 from real to dollar, so Brazilians can buy too").
+/// The App Store's price for an offer product in the player's currency
+/// (iPhone, once StoreKit answered).
+fn preco_da_loja(_produto: &str) -> Option<String> {
+    #[cfg(target_os = "ios")]
+    return crate::loja_ios::preco(_produto);
+    #[cfg(not(target_os = "ios"))]
+    None
+}
+
 pub fn preco(centavos: u32) -> String {
     let (int, dec) = (centavos / 100, centavos % 100);
     if shared::idioma::atual() == shared::idioma::Idioma::Pt {
@@ -282,7 +291,9 @@ impl OfertasUi {
         self.pendente = Some(id);
         #[cfg(target_os = "android")]
         crate::billing_android::launch_product(&produto);
-        #[cfg(not(target_os = "android"))]
+        #[cfg(target_os = "ios")]
+        crate::loja_ios::comprar(&produto);
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let _ = produto;
         Vec::new()
     }
@@ -295,7 +306,11 @@ impl OfertasUi {
                 if self.simulado {
                     "Processing…"
                 } else {
-                    "Waiting for Google Play…"
+                    if cfg!(target_os = "ios") {
+                        "Waiting for the App Store…"
+                    } else {
+                        "Waiting for Google Play…"
+                    }
                 },
                 estilo::SUAVE,
             )
@@ -1047,7 +1062,7 @@ fn desenha_compra(
     let rotulo = format!(
         "{}  {}",
         shared::idioma::tr("Buy"),
-        preco(c.o.preco_centavos)
+        preco_da_loja(&c.o.produto_play).unwrap_or_else(|| preco(c.o.preco_centavos))
     );
     botao_ouro(b, &rotulo, ativo, ativo && b.toca(m), f, agora);
     ativo && toque.is_some_and(|t| b.toca(t))

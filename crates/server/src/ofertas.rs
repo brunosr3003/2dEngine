@@ -513,7 +513,45 @@ pub enum Compra {
     Recusada(String),
 }
 
-/// Buys `oferta` for `conta` with a Google Play `purchase_token`.
+/// Which store paid for a flash offer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Loja {
+    /// `purchase_token` = the Google Play purchase token.
+    GooglePlay,
+    /// `purchase_token` = the StoreKit 2 signed transaction (JWS).
+    AppStore,
+}
+
+impl Loja {
+    fn provedor(self) -> &'static str {
+        match self {
+            Loja::GooglePlay => "google_play",
+            Loja::AppStore => "app_store",
+        }
+    }
+
+    async fn consumir(self, produto: &str, purchase_token: &str) -> anyhow::Result<()> {
+        match self {
+            Loja::GooglePlay => crate::loja_google_play::consumir_best_effort(produto, purchase_token)
+                .await
+                .map_err(|e| anyhow::anyhow!("{e}")),
+            // StoreKit: the app finishes the transaction itself once the
+            // server answers.
+            Loja::AppStore => Ok(()),
+        }
+    }
+
+    async fn verificar(self, produto: &str, purchase_token: &str) -> anyhow::Result<String> {
+        match self {
+            Loja::GooglePlay => crate::loja_google_play::verificar_produto(produto, purchase_token)
+                .await
+                .map_err(|e| anyhow::anyhow!("{e}")),
+            Loja::AppStore => crate::loja_app_store::verificar_produto(produto, purchase_token),
+        }
+    }
+}
+
+/// Buys `oferta` for `conta` with a store purchase (`loja`).
 ///
 /// A PAID purchase is always honoured: no expiry check (the payment may be
 /// approved hours later — PIX/boleto — or recovered at the next login), and
@@ -526,10 +564,11 @@ pub async fn comprar(
     produto: &str,
     pedido: &str,
     purchase_token: &str,
+    loja: Loja,
 ) -> Result<Compra> {
     if !shared::loja::pedido_valido(pedido)
         || purchase_token.is_empty()
-        || purchase_token.len() > 4096
+        || purchase_token.len() > 16_384
     {
         return Ok(Compra::Recusada("Invalid order.".into()));
     }
@@ -576,26 +615,22 @@ pub async fn comprar(
         // Re-sent by the client after a lost reply: same order → already done
         // (and it still needs consuming on Google).
         if pedido_feito.as_deref() == Some(pedido) {
-            crate::loja_google_play::consumir_best_effort(&produto, purchase_token)
-                .await
-                .ok();
+            loja.consumir(&produto, purchase_token).await.ok();
             return Ok(Compra::JaFeita(razao::saldo(central, conta).await?));
         }
         return Ok(Compra::Recusada("You already bought this offer.".into()));
     }
-    let externo = match crate::loja_google_play::verificar_produto(&produto, purchase_token).await {
+    let externo = match loja.verificar(&produto, purchase_token).await {
         Ok(x) => x,
         Err(e) => {
             tracing::warn!("ofertas: compra recusada ({conta} {oferta}): {e}");
             return Ok(Compra::Recusada(e.to_string()));
         }
     };
-    let r = creditar(central, conta, oferta, pedido, &externo, "google_play").await?;
+    let r = creditar(central, conta, oferta, pedido, &externo, loja.provedor()).await?;
     if let Compra::Feita(..) = &r {
-        if let Err(e) =
-            crate::loja_google_play::consumir_best_effort(&produto, purchase_token).await
-        {
-            tracing::warn!("ofertas: consume no Google falhou (ja' entregue): {e}");
+        if let Err(e) = loja.consumir(&produto, purchase_token).await {
+            tracing::warn!("ofertas: consume na loja falhou (ja' entregue): {e}");
         }
     }
     Ok(r)
@@ -772,7 +807,7 @@ async fn creditar(
         razao::saldo(&mut *tx, conta).await?
     };
     tx.commit().await?;
-    let teste = provedor != "google_play" || crate::loja_google_play::e_teste(externo);
+    let teste = !matches!(provedor, "google_play" | "app_store") || crate::loja_google_play::e_teste(externo);
     Ok(Compra::Feita(
         Entrega {
             preco_centavos: preco.max(0) as u64,

@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 fn main() {
+    loja_ios();
     println!("cargo:rerun-if-changed=windows/tempest.ico");
     println!("cargo:rerun-if-changed=windows/tempest.rc");
     println!("cargo:rerun-if-env-changed=WINDRES");
@@ -33,4 +34,52 @@ fn main() {
     } else {
         println!("cargo:warning=windres not found ({windres}): Tempest.exe built without its icon");
     }
+}
+
+/// iOS only: compiles `ios/TempestStore.swift` (StoreKit 2, Swift-only) into
+/// a static library and links it with StoreKit and the Swift runtime (in the
+/// OS since iOS 12.2; concurrency since 15). Needs Xcode — the iOS build only
+/// runs on the Mac anyway (scripts/build-ios.sh).
+fn loja_ios() {
+    println!("cargo:rerun-if-changed=ios/TempestStore.swift");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("ios") {
+        return;
+    }
+    let fonte = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("ios/TempestStore.swift");
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    let simulador = std::env::var("TARGET").unwrap_or_default().contains("sim");
+    let (sdk, alvo) = if simulador {
+        ("iphonesimulator", "arm64-apple-ios15.0-simulator")
+    } else {
+        ("iphoneos", "arm64-apple-ios15.0")
+    };
+    let saida = |args: &[&str]| -> String {
+        let o = Command::new("xcrun").args(args).output().expect("xcrun");
+        assert!(o.status.success(), "xcrun {args:?} failed");
+        String::from_utf8_lossy(&o.stdout).trim().to_string()
+    };
+    let caminho_sdk = saida(&["--sdk", sdk, "--show-sdk-path"]);
+    let lib = out.join("libTempestStore.a");
+    let ok = Command::new("xcrun")
+        .args(["--sdk", sdk, "swiftc", "-parse-as-library", "-emit-library", "-static", "-O"])
+        .args(["-swift-version", "5", "-module-name", "TempestStore", "-target", alvo, "-sdk", &caminho_sdk])
+        .arg("-o")
+        .arg(&lib)
+        .arg(&fonte)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    assert!(ok, "swiftc failed on ios/TempestStore.swift");
+    // The Swift runtime: the OS copy (SDK stubs) plus the toolchain's
+    // compatibility shims the compiler auto-links.
+    let swiftc = saida(&["--sdk", sdk, "--find", "swiftc"]);
+    let toolchain = PathBuf::from(swiftc).parent().unwrap().parent().unwrap().join("lib/swift").join(sdk);
+    // Straight to the linker (a `rustc-link-lib` here never reached the
+    // final link of the `client` binary).
+    println!("cargo:rustc-link-arg-bins={}", lib.display());
+    println!("cargo:rustc-link-arg-bins=-L{caminho_sdk}/usr/lib/swift");
+    println!("cargo:rustc-link-arg-bins=-L{}", toolchain.display());
+    println!("cargo:rustc-link-arg-bins=-framework");
+    println!("cargo:rustc-link-arg-bins=StoreKit");
+    println!("cargo:rustc-link-arg-bins=-Wl,-rpath,/usr/lib/swift");
 }

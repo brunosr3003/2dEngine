@@ -35,3 +35,9 @@ fastrand = "2"
 sha2 = "0.10"
 # JWT RS256 da service account do Google Play (loja_google_play).
 jsonwebtoken = "9"
+# App Store purchases (loja_app_store): the StoreKit 2 JWS and its x5c chain
+# are checked offline against Apple Root CA G3.
+base64 = "0.22"
+ring = "0.17"
+x509-cert = { version = "0.2", default-features = false }
+der = "0.7"

@@ -812,6 +812,22 @@ pub enum PedidoLoja {
         pacote: u16,
         pedido: String,
     },
+    /// The iPhone: a TP pack paid through the App Store. `jws` is StoreKit
+    /// 2's signed transaction; the server checks Apple's signature and the
+    /// product (`tp_pacote_<pacote>`) itself.
+    ComprarTpAppStore {
+        pacote: u16,
+        pedido: String,
+        jws: String,
+    },
+    /// The iPhone: a flash offer paid through the App Store (same fields as
+    /// `ComprarOfertaGooglePlay`, the JWS in place of the purchase token).
+    ComprarOfertaAppStore {
+        oferta: String,
+        produto: String,
+        pedido: String,
+        jws: String,
+    },
 }
 
 /// Mail ("Entregas") origin of anything bought with real money: it waits
@@ -988,6 +1004,13 @@ pub enum AvisoLoja {
     /// once the payment confirms. Appended.
     AbrirPagamento {
         url: String,
+    },
+    /// iPhone: the App Store purchase `pedido` (`as-<transaction id>`) is
+    /// credited — the app may now finish the StoreKit transaction. Never
+    /// sent when it was refused: the transaction stays unfinished and is
+    /// re-sent at the next launch. Appended.
+    AppStoreConcluida {
+        pedido: String,
     },
 }
 

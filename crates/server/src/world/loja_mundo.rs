@@ -28,10 +28,15 @@ async fn comprar_tp_e_responder(
     pedido: &str,
     google_play: Option<banco::GooglePlayCompra<'_>>,
     no_pc: bool,
-) {
-    // A PC build (`ComprarTpNoPc`) and Asaas set up: its checkout. Anything
+    app_store: bool,
+) -> bool {
+    // A PC build (`ComprarTpNoPc`) and Asaas set up: its checkout. The
+    // iPhone's App Store purchase is checked against Apple's signature (on
+    // every server: a sandbox purchase is real enough to test with). Anything
     // else keeps the server's provider (simulated on the test server).
-    let provedor = if no_pc && google_play.is_none() && crate::loja_asaas::configurado() {
+    let provedor = if app_store {
+        banco::Provedor::AppStore
+    } else if no_pc && google_play.is_none() && crate::loja_asaas::configurado() {
         banco::Provedor::Asaas
     } else {
         banco::Provedor::do_ambiente()
@@ -42,6 +47,7 @@ async fn comprar_tp_e_responder(
             // celebrating; the success result comes when the payment confirms.
             avisa(to, AvisoLoja::AbrirPagamento { url });
             vigiar_asaas(central.clone(), pedido.to_string(), conta.to_string(), nome_tel.to_string(), to.clone(), pacote);
+            false
         }
         Ok(r) => {
             if let (Resposta::Feito { .. }, Some(p)) = (&r, cat::pacote(pacote)) {
@@ -55,11 +61,14 @@ async fn comprar_tp_e_responder(
                 );
                 crate::telemetria::conta_de(nome_tel, "loja_tp_vendida", codigo, p.total() as i64);
             }
-            resultado(to, r.ok(), r.texto());
+            let ok = r.ok();
+            resultado(to, ok, r.texto());
+            ok
         }
         Err(e) => {
             tracing::warn!("loja: compra de TP falhou: {e:#}");
             resultado(to, false, "The shop is unavailable right now.");
+            false
         }
     }
 }
@@ -265,6 +274,8 @@ impl GameWorld {
                 | PedidoLoja::ComprarItem { .. }
                 | PedidoLoja::ComprarOfertaGooglePlay { .. }
                 | PedidoLoja::ComprarOfertaSimulada { .. }
+                | PedidoLoja::ComprarTpAppStore { .. }
+                | PedidoLoja::ComprarOfertaAppStore { .. }
         );
         if compra {
             let agora = self.sim_time_s;
@@ -281,6 +292,11 @@ impl GameWorld {
             return;
         };
         let nome_tel = self.nome_de(sid);
+        let loja_da_oferta = if matches!(pedido, PedidoLoja::ComprarOfertaAppStore { .. }) {
+            crate::ofertas::Loja::AppStore
+        } else {
+            crate::ofertas::Loja::GooglePlay
+        };
         tokio::spawn(async move {
             match pedido {
                 PedidoLoja::Estado => {
@@ -288,11 +304,11 @@ impl GameWorld {
                     entregar_pendentes(&central, &conta, &personagem, sid, &tx_mundo).await;
                 }
                 PedidoLoja::ComprarTp { pacote, pedido } => {
-                    comprar_tp_e_responder(&central, &conta, &nome_tel, &to, pacote, &pedido, None, false)
+                    comprar_tp_e_responder(&central, &conta, &nome_tel, &to, pacote, &pedido, None, false, false)
                         .await;
                 }
                 PedidoLoja::ComprarTpNoPc { pacote, pedido } => {
-                    comprar_tp_e_responder(&central, &conta, &nome_tel, &to, pacote, &pedido, None, true)
+                    comprar_tp_e_responder(&central, &conta, &nome_tel, &to, pacote, &pedido, None, true, false)
                         .await;
                 }
                 // Mesma compra, aprovada pelo Google Play real (Android) em
@@ -314,8 +330,19 @@ impl GameWorld {
                         &pedido,
                         google_play,
                         false,
+                        false,
                     )
                     .await;
+                }
+                // The iPhone: the App Store's signed transaction in place of
+                // the Google purchase token.
+                PedidoLoja::ComprarTpAppStore { pacote, pedido, jws } => {
+                    let compra = Some(banco::GooglePlayCompra { purchase_token: &jws });
+                    if comprar_tp_e_responder(&central, &conta, &nome_tel, &to, pacote, &pedido, compra, false, true)
+                        .await
+                    {
+                        avisa(&to, AvisoLoja::AppStoreConcluida { pedido });
+                    }
                 }
                 PedidoLoja::ComprarItem {
                     produto,
@@ -452,14 +479,21 @@ impl GameWorld {
                     produto,
                     pedido,
                     purchase_token,
+                }
+                | PedidoLoja::ComprarOfertaAppStore {
+                    oferta,
+                    produto,
+                    pedido,
+                    jws: purchase_token,
                 } => {
-                    match crate::ofertas::comprar(
+                    let entregue = match crate::ofertas::comprar(
                         &central,
                         &conta,
                         &oferta,
                         &produto,
                         &pedido,
                         &purchase_token,
+                        loja_da_oferta,
                     )
                     .await
                     {
@@ -490,15 +524,24 @@ impl GameWorld {
                                 );
                             }
                             resultado(&to, true, texto_da_compra(&e));
+                            true
                         }
                         Ok(crate::ofertas::Compra::JaFeita(_)) => {
                             resultado(&to, true, "This purchase has already been delivered.");
+                            true
                         }
-                        Ok(crate::ofertas::Compra::Recusada(t)) => resultado(&to, false, t),
+                        Ok(crate::ofertas::Compra::Recusada(t)) => {
+                            resultado(&to, false, t);
+                            false
+                        }
                         Err(e) => {
                             tracing::warn!("ofertas: compra falhou: {e:#}");
                             resultado(&to, false, "The shop is unavailable right now.");
+                            false
                         }
+                    };
+                    if entregue && loja_da_oferta == crate::ofertas::Loja::AppStore {
+                        avisa(&to, AvisoLoja::AppStoreConcluida { pedido: pedido.clone() });
                     }
                     // Whatever the answer, deliver what is owed (this purchase,
                     // or an older one approved late).

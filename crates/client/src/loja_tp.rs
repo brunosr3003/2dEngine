@@ -399,6 +399,7 @@ impl LojaTp {
             AvisoLoja::OfertasRelampago(_) => None,
             // PC (Asaas): the checkout opens in the browser.
             // Not paid yet: no celebration until the server confirms it.
+            AvisoLoja::AppStoreConcluida { .. } => None,
             AvisoLoja::AbrirPagamento { url } => {
                 self.em_voo = false;
                 let texto = AGUARDANDO_PAGAMENTO.to_string();
@@ -1947,7 +1948,7 @@ impl LojaTp {
             let ativo = !self.em_voo;
             botao_ouro(
                 bt,
-                &cat::preco_brl(centavos_aqui(pk)),
+                &preco_aqui(pk),
                 ativo,
                 !modal && bt.toca(m),
                 k,
@@ -2071,7 +2072,7 @@ impl LojaTp {
                 );
                 y += 38.0 * k;
                 estilo::texto(x, y, "Price", ts(13.0, k), estilo::SUAVE);
-                let preco = cat::preco_brl(centavos_aqui(&pk));
+                let preco = preco_aqui(&pk);
                 estilo::texto_forte(
                     x + largura - estilo::medir_forte(&preco, ts(22.0, k)),
                     y + 4.0 * k,
@@ -2386,12 +2387,17 @@ impl LojaTp {
                 crate::billing_android::launch_purchase(pacote);
                 return None;
             }
+            // iPhone: the App Store sheet; the result comes back through
+            // `loja_ios::poll_result()` (`App::despacha_app_store`).
+            #[cfg(target_os = "ios")]
+            if let Confirma::Tp(pacote) = conf {
+                self.pedido_google_play = Some((pacote, pedido));
+                crate::loja_ios::comprar_pacote(pacote);
+                return None;
+            }
             return Some(ClientMessage::Loja {
                 pedido: match conf {
-                    // PC: the Asaas checkout; iOS: the server's provider.
-                    Confirma::Tp(pacote) if cfg!(target_os = "ios") => {
-                        PedidoLoja::ComprarTp { pacote, pedido }
-                    }
+                    // PC: the Asaas checkout.
                     Confirma::Tp(pacote) => PedidoLoja::ComprarTpNoPc { pacote, pedido },
                     Confirma::Item(produto) => PedidoLoja::ComprarItem {
                         produto,
@@ -2950,6 +2956,16 @@ fn cor_do_grau(grau: u8) -> Color {
     let h = shared::items::tier_color_hex(grau).trim_start_matches('#');
     let v = u32::from_str_radix(h, 16).unwrap_or(0xbf_bf_bf);
     Color::from_rgba((v >> 16) as u8, (v >> 8) as u8, v as u8, 255)
+}
+
+/// The price shown for a TP pack: on the iPhone the App Store's own price in
+/// the player's currency (once StoreKit answered), else the real one.
+fn preco_aqui(pk: &cat::PacoteTp) -> String {
+    #[cfg(target_os = "ios")]
+    if let Some(p) = crate::loja_ios::preco(&format!("tp_pacote_{}", pk.id)) {
+        return p;
+    }
+    cat::preco_brl(centavos_aqui(pk))
 }
 
 /// What a TP pack costs on THIS platform: the store's price on Android and

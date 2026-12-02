@@ -26,6 +26,8 @@ mod banco_ui;
 mod bicho;
 #[cfg(target_os = "android")]
 mod billing_android;
+#[cfg(target_os = "ios")]
+mod loja_ios;
 mod bolsa;
 mod colecao;
 mod combinar_anim;
@@ -2158,6 +2160,45 @@ impl Jogo {
         }
     }
 
+    /// App Store results (iPhone), every frame — same shape as
+    /// `despacha_billing`: the order id comes from the transaction id, so
+    /// any re-send of the same purchase is the same order on the server.
+    #[cfg(target_os = "ios")]
+    fn despacha_app_store(&mut self) {
+        while let Some(r) = loja_ios::poll_result() {
+            if r.codigo == -2 {
+                self.chat.push("Purchase pending: it is delivered as soon as the App Store approves it.".into());
+                self.loja_tp.compra_cancelada();
+                self.ofertas.cancelou();
+                continue;
+            }
+            if r.codigo != 0 || r.jws.is_empty() {
+                if r.codigo == 2 {
+                    self.chat.push("The App Store could not complete the purchase. Try again later.".into());
+                }
+                self.loja_tp.compra_cancelada();
+                self.ofertas.cancelou();
+                continue;
+            }
+            let pedido = loja_ios::pedido_da_transacao(r.transacao);
+            if let Some(pacote) = r.product_id.strip_prefix("tp_pacote_").and_then(|n| n.parse::<u16>().ok()) {
+                self.envia(ClientMessage::Loja {
+                    pedido: shared::loja::PedidoLoja::ComprarTpAppStore { pacote, pedido, jws: r.jws },
+                });
+            } else if r.product_id.starts_with("oferta_") {
+                let oferta = self.ofertas.oferta_do_produto(&r.product_id).unwrap_or_default();
+                self.envia(ClientMessage::Loja {
+                    pedido: shared::loja::PedidoLoja::ComprarOfertaAppStore {
+                        oferta,
+                        produto: r.product_id,
+                        pedido,
+                        jws: r.jws,
+                    },
+                });
+            }
+        }
+    }
+
     fn on_message(&mut self, msg: ServerMessage) {
         match msg {
             ServerMessage::HandshakeAck { xp_multiplier, .. } => {
@@ -2721,6 +2762,8 @@ impl Jogo {
                     shared::loja::AvisoLoja::Resultado { ok, texto } => {
                         self.ofertas.resultado(*ok, texto)
                     }
+                    #[cfg(target_os = "ios")]
+                    shared::loja::AvisoLoja::AppStoreConcluida { pedido } => loja_ios::concluida(pedido),
                     _ => {}
                 }
                 if let Some(t) = self.loja_tp.receber(aviso) {
@@ -8183,6 +8226,13 @@ impl Jogo {
         }
         #[cfg(target_os = "android")]
         self.despacha_billing();
+        #[cfg(target_os = "ios")]
+        if !self.billing_recuperado {
+            self.billing_recuperado = true;
+            loja_ios::iniciar();
+        }
+        #[cfg(target_os = "ios")]
+        self.despacha_app_store();
         // Com painel grande aberto ela nem desenha: ficar atrás de uma janela
         // que cobre a tela é ficar invisível, e os botões dela continuariam
         // pegando o clique por baixo dela.

@@ -28,6 +28,7 @@ mod latencia;
 mod loja;
 mod loja_asaas;
 mod loja_google_play;
+mod loja_app_store;
 mod loja_npc;
 mod loot_mobs;
 mod mapa_ilha;

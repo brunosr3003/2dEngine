@@ -78,6 +78,9 @@ pub async fn criar_tabelas(pool: &PgPool) -> Result<()> {
         // order is credited at most once.
         "CREATE UNIQUE INDEX IF NOT EXISTS loja_pedidos_externo_google
             ON loja_pedidos (externo) WHERE provedor = 'google_play' AND status = 'creditado'",
+        // The same for an Apple transaction (TP packs and flash offers).
+        "CREATE UNIQUE INDEX IF NOT EXISTS loja_pedidos_externo_apple
+            ON loja_pedidos (externo) WHERE provedor = 'app_store' AND status = 'creditado'",
         "CREATE TABLE IF NOT EXISTS loja_posses (
             conta    TEXT        NOT NULL,
             produto  TEXT        NOT NULL,
@@ -196,6 +199,10 @@ pub enum Provedor {
     /// The PC builds (Windows, Mac, Linux): an Asaas hosted checkout
     /// (`loja_asaas`), confirmed later by `conferir_asaas`.
     Asaas,
+    /// The iPhone: a StoreKit 2 signed transaction checked offline
+    /// (`loja_app_store`). The `GooglePlayCompra::purchase_token` carries
+    /// the JWS.
+    AppStore,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -232,6 +239,7 @@ impl Provedor {
             Provedor::Desligado => "desligado",
             Provedor::GooglePlay => "google_play",
             Provedor::Asaas => "asaas",
+            Provedor::AppStore => "app_store",
         }
     }
 
@@ -257,6 +265,19 @@ impl Provedor {
                     }
                 }
             },
+            Provedor::AppStore => {
+                let Some(gp) = google_play else {
+                    return Aprovacao::Recusado {
+                        motivo: "Missing App Store purchase data.".into(),
+                    };
+                };
+                match crate::loja_app_store::verificar(pacote, gp.purchase_token) {
+                    Ok(externo) => Aprovacao::Aprovado { externo },
+                    Err(e) => Aprovacao::Recusado {
+                        motivo: e.to_string(),
+                    },
+                }
+            }
             Provedor::GooglePlay => {
                 let Some(gp) = google_play else {
                     return Aprovacao::Recusado {
@@ -411,7 +432,7 @@ pub async fn confirmar_pagamento(
 ) -> Result<Resposta> {
     let mut tx = central.begin().await?;
     let Some(row) = sqlx::query(
-        "SELECT conta, produto, status, tipo FROM loja_pedidos WHERE id = $1 FOR UPDATE",
+        "SELECT conta, produto, status, tipo, provedor FROM loja_pedidos WHERE id = $1 FOR UPDATE",
     )
     .bind(pedido)
     .fetch_optional(&mut *tx)
@@ -421,6 +442,7 @@ pub async fn confirmar_pagamento(
     };
     let (conta, produto, status, tipo): (String, String, String, String) =
         (row.get(0), row.get(1), row.get(2), row.get(3));
+    let provedor_do_pedido: String = row.get(4);
     let pacote = match (tipo.as_str(), Produto::de_codigo(&produto)) {
         ("tp", Some(Produto::Tp(i))) => cat::pacote(i),
         _ => None,
@@ -428,14 +450,17 @@ pub async fn confirmar_pagamento(
     let Some(pacote) = pacote else {
         return Ok(Resposta::recusa("Invalid order."));
     };
-    // ONE Google order credits ONE order: a client re-sending the same
-    // purchase token under a new `pedido` id must not get the TP twice.
-    if status != "creditado" && !externo.is_empty() {
+    // ONE store order credits ONE order: a client re-sending the same
+    // Google purchase token / Apple transaction under a new `pedido` id must
+    // not get the TP twice.
+    let loja_real = matches!(provedor_do_pedido.as_str(), "google_play" | "app_store");
+    if status != "creditado" && !externo.is_empty() && loja_real {
         let outro: Option<String> = sqlx::query_scalar(
-            "SELECT id FROM loja_pedidos WHERE externo = $1 AND status = 'creditado' AND provedor = 'google_play' AND id <> $2",
+            "SELECT id FROM loja_pedidos WHERE externo = $1 AND status = 'creditado' AND provedor = $3 AND id <> $2",
         )
         .bind(externo)
         .bind(pedido)
+        .bind(&provedor_do_pedido)
         .fetch_optional(&mut *tx)
         .await?;
         if outro.is_some() {
